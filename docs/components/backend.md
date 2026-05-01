@@ -53,22 +53,24 @@ Der Code für das Backend liegt im Repository im Verzeichnis `backend/`.
 Die Rezepte werden in einer **MariaDB** gespeichert. Zugangsdaten (Username, Passwort, Host, Port, Datenbankname) bzw. eine vollständige Connection-URL werden über Environment-Variablen bereitgestellt (Konkretisierung der ENV-Namen siehe Sektion „Konfiguration & Secrets").
 
 * **Charset / Collation:** Tabellen werden mit `utf8mb4` und Collation `utf8mb4_unicode_ci` angelegt. Diese Wahl ist Pflicht — Umlaute in Rezeptnamen und Zusatzangaben müssen verlustfrei gespeichert und case-insensitiv durchsuchbar sein.
-* **Connection Pool:** Größe und Timeouts werden über ENV konfiguriert. Defaults werden bei der Implementierung festgelegt und in dieser Datei nachgetragen.
+* **Connection Pool:** Größe und Timeouts werden über ENV konfiguriert (siehe „Konfiguration & Secrets"; Defaults: Min 1, Max 10, Connect 10 s, Idle 30 s).
 
 ### Entity Beschreibung
 
-Ein Rezept besteht aus folgenden Teilen:
+Die kanonischen Feldnamen sind identisch mit den JSON-Properties der API (siehe „Rezept-Repräsentation" in der API-Sektion). Datenbankspalten verwenden dieselben Namen in `snake_case` ohne Bedeutungsverschiebung; das Mapping `camelCase ↔ snake_case` erfolgt im Repository-Layer.
 
-1. **id** — Primärschlüssel, `BIGINT UNSIGNED AUTO_INCREMENT`.
-2. **lastChanged** — Zeitstempel mit dem Zeitpunkt, wann das Entity angelegt oder zuletzt bearbeitet wurde. Wird vom Backend bei jedem `INSERT` / `UPDATE` automatisch gesetzt.
-3. **Rezeptname** — Text, Länge nach Trim 1–200 Zeichen. Ein leerer oder nur aus Whitespace bestehender Name ist ungültig.
-4. **Programm** — Enum mit den möglichen Werten `AIRFRY`, `ROAST`, `BAKE`, `GRILL`, `REHEAT`, `DRY` oder `PROOF`.
-5. **Fach** — Enum mit den möglichen Werten `OBEN`, `UNTEN` oder `EGAL`.
-6. **Temperatur in °Celsius** — Integer, Wertebereich 30–250.
-7. **Dauer in Minuten** — Integer, Wertebereich 5–999. Der weite Bereich ist Absicht und deckt langlaufende Programme wie `DRY` und Niedrigtemperatur-Garen ab.
-8. **Zusätzliche Angaben** — Text, Länge bis 4096 Zeichen.
+| Feld (API / Code) | DB-Spalte | Typ | Pflicht | Wertebereich / Beschreibung |
+|---|---|---|---|---|
+| `id` | `id` | `BIGINT UNSIGNED AUTO_INCREMENT` | vom Backend gesetzt | Primärschlüssel |
+| `lastChanged` | `last_changed` | `DATETIME(3)` (UTC) | vom Backend gesetzt | Zeitpunkt des letzten `INSERT`/`UPDATE`, vom Backend automatisch geschrieben, in der API als ISO-8601-UTC ausgeliefert |
+| `name` | `name` | `VARCHAR(200)` | ja | Rezeptname; Länge **nach Trim** 1–200 Zeichen, reines Whitespace ist ungültig |
+| `program` | `program` | `ENUM` | ja | Werte: `AIRFRY`, `ROAST`, `BAKE`, `GRILL`, `REHEAT`, `DRY`, `PROOF` |
+| `fach` | `fach` | `ENUM` | ja | Werte: `OBEN`, `UNTEN`, `EGAL` |
+| `temperatureCelsius` | `temperature_celsius` | `SMALLINT UNSIGNED` | ja | 30–250 |
+| `durationMinutes` | `duration_minutes` | `SMALLINT UNSIGNED` | ja | 5–999 — der weite Bereich ist Absicht und deckt langlaufende Programme wie `DRY` und Niedrigtemperatur-Garen ab |
+| `additionalNotes` | `additional_notes` | `VARCHAR(4096)` | nein | Freitext, 0–4096 Zeichen |
 
-Alle Felder außer „Zusätzliche Angaben" sind Pflichtfelder. Es gibt keine Eindeutigkeitsbedingung auf dem Rezeptnamen — gleiche Namen sind erlaubt.
+Es gibt keine Eindeutigkeitsbedingung auf `name` — gleiche Namen sind erlaubt.
 
 ### Migrations
 
@@ -106,7 +108,7 @@ Die API ist eine **REST-Schnittstelle** über JSON. Sämtliche Schemata (Request
 ### Konventionen
 
 * **Pfad-Präfix:** Alle fachlichen Endpunkte liegen unter `/api/v1`. Die Versionierung ist Teil des Pfads. Bricht ein zukünftiges Schema die Kompatibilität, wird `/api/v2` zusätzlich eingeführt.
-* **Property-Namen in JSON:** `camelCase` (z. B. `lastChanged`, `additionalNotes`). Innerhalb der Datenbank dürfen Spaltennamen abweichen, das Mapping erfolgt im Repository-Layer.
+* **Property-Namen in JSON:** `camelCase` (z. B. `lastChanged`, `additionalNotes`). Datenbankspalten verwenden dieselben Namen in `snake_case` ohne Bedeutungsverschiebung (siehe Persistenz-Sektion); das Mapping erfolgt im Repository-Layer.
 * **Enum-Werte in JSON:** Großbuchstaben, identisch zur Persistenz (`AIRFRY`, `ROAST`, `BAKE`, `GRILL`, `REHEAT`, `DRY`, `PROOF`, `OBEN`, `UNTEN`, `EGAL`).
 * **Datums-/Zeit-Format:** ISO 8601 in **UTC** mit Suffix `Z`, z. B. `2026-05-01T12:34:56.789Z`. Lokalzeit-Umrechnung ist Aufgabe des Frontends.
 * **Content-Type:** `application/json; charset=utf-8` für Erfolgsantworten, `application/problem+json; charset=utf-8` für Fehlerantworten (siehe „Fehler-Payload-Format").
@@ -418,3 +420,24 @@ Das Helm Chart referenziert in Production einen festen Tag (`<sha>` oder `<semve
 * `pnpm install --frozen-lockfile` ist Pflicht in beiden Stages — kein Drift gegenüber `pnpm-lock.yaml`.
 * Das Final-Image enthält keine Build-Caches (`pnpm store prune` bzw. `--prod`-Install in einem frischen Layer).
 * Das Image-SBOM wird vom Woodpecker-Workflow erzeugt und neben dem Image abgelegt; Details siehe [woodpecker-workflow.md](woodpecker-workflow.md).
+
+## Verbindung zu globalen Coding-Regeln
+
+Diese Datei ist normativ. Die globalen Regeln aus [../../AGENTS.md](../../AGENTS.md) gelten zusätzlich. Konkret heißt das für das Backend:
+
+* **Sprache.** Quellcode, Bezeichner, Kommentare, JSDoc, Commit-Messages, Dateinamen, DB-Spaltennamen, Enum-Werte und API-Pfade sind **englisch**. End-User-sichtbare Texte — also `title` und `detail` in `application/problem+json` sowie zukünftige menschenlesbare Antworttexte — sind **deutsch**. Das Feld `type` (URI-Slug) bleibt englisch und stabil.
+* **Tests pro Codepfad.** Jeder produktive Codepfad hat einen Unittest. Jede normative Aussage dieser Datei (Wertebereiche, HTTP-Status-Mappings, Pagination-Defaults, Tie-Break-Sortierung, Fehler-Payload-Form, Probe-Verhalten, ENV-Validation, Redaction, Graceful-Shutdown-Frist) muss durch mindestens einen Test abgedeckt sein. Tests, die eine Regel aus dieser Datei prüfen, referenzieren sie im Testnamen oder Kommentar (z. B. `backend.md §API: durationMinutes 5–999`).
+* **Coverage.** Line- und Branch-Coverage ≥ 95 % pro Komponente, hart erzwungen über `vitest run --coverage` (siehe Stack-Sektion).
+* **Untested Code.** Wenn ein Codepfad ausnahmsweise nicht getestet werden kann, ist er mit einem Kommentar `// untested(<reason>): <details>` zu markieren plus dem passenden Coverage-Pragma des Tools (`/* v8 ignore next */` o. ä.). Eine Begründung, warum keine Testabdeckung erfolgt, ist Pflicht.
+* **Nachfragen statt raten.** Punkte aus „Offene Fragen" dürfen Agents nicht eigenmächtig entscheiden — siehe nächste Sektion.
+
+## Offene Fragen
+
+Die folgenden Punkte sind bewusst noch nicht entschieden. Agents dürfen sie **nicht** stillschweigend in Code festklopfen; sie sind beim Nutzer zu klären, bevor implementiert wird, und das Ergebnis ist in dieser Datei zu dokumentieren.
+
+* **Connection-Pool-Defaults im laufenden Betrieb.** Die in „Konfiguration & Secrets" aufgeführten Defaults (Min 1 / Max 10 / Connect 10 s / Idle 30 s) gelten als Startwerte. Falls sich im Betrieb zeigt, dass sie nicht passen, sind die finalen Werte hier nachzutragen.
+* **Rate-Limiting / Body-Inspection.** Aktuell nur Body-Size-Limit (1 MiB). Ob Rate-Limiting im Heimnetz nötig ist, ist offen.
+* **CORS.** Frontend und Backend werden voraussichtlich unter derselben Origin ausgeliefert (Ingress vor beiden). Ob eine CORS-Konfiguration nötig wird, hängt vom Frontend-Setup ab — siehe [web-frontend.md](web-frontend.md).
+* **Manuelle OTel-Spans.** Welche fachlichen Operationen zusätzlich zu Auto-Instrumentation eigene Spans erhalten, wird beim Implementieren entschieden und hier ergänzt.
+* **Statisches Frontend-Hosting.** Es ist nicht festgelegt, ob das Backend auch das gebauete Frontend ausliefert oder ob das ein eigener Container/Pfad im Helm Chart ist. Default-Annahme bis zur Klärung: **separater Frontend-Container**.
+* **Bilder/Uploads.** Nicht im Scope der ersten Iteration (siehe Entscheidung beim Stack-Setup). Kommt das Feature, fallen Folgeentscheidungen an: Speicherort, Multipart-Handling, Größenlimit, Image-Verarbeitung. Diese Sektion hier ist dann zu aktualisieren.
