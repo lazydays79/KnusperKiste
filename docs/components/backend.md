@@ -80,6 +80,7 @@ Schemaänderungen werden ausschließlich über **drizzle-kit** verwaltet:
 * `pnpm db:generate` erzeugt versionierte SQL-Migrations unter `backend/drizzle/`. Diese Migrations sind Teil des Repositories und werden im Code-Review mitgeprüft.
 * Beim Start des Backend-Containers werden alle ausstehenden Migrations automatisch angewendet, **bevor** der HTTP-Server Anfragen annimmt. Drizzle führt Buch in der Tabelle `__drizzle_migrations`.
 * Schlägt eine Migration fehl, beendet sich der Container mit Exit-Code ≠ 0. Kubernetes startet ihn neu; dieselbe Migration wird beim nächsten Versuch erneut probiert. Eine teilweise angewandte Migration darf nicht zu einem stillen Weiterstart führen.
+* Das Backend ist auf **Single-Replica-Betrieb** ausgelegt und implementiert **keinen** eigenen Migration-Lock (z. B. via `GET_LOCK`). Parallele Migrations-Versuche aus mehreren Pods sind nicht definiert und können Race-Conditions auf `__drizzle_migrations` erzeugen. Im Cluster-Betrieb stellt das Helm Chart diese Garantie sicher (`replicaCount=1` als harte Schranke und `strategy: Recreate`, siehe [helm-chart.md](helm-chart.md), Sektion „Migrations" und „Update-Strategien"). Wer das Backend ohne dieses Chart deployt, muss die Single-Replica-Eigenschaft selbst sicherstellen.
 
 ### Verhalten bei Nichterreichbarkeit der Datenbank
 
@@ -267,7 +268,9 @@ Die `OTEL_*`-Variablen sind bewusst **ohne** `KK_`-Präfix, weil OpenTelemetry-S
 
 ### Secrets
 
-* **DB-Passwort** ist das einzige aktuelle Secret. Es wird im Cluster über ein Kubernetes-Secret bereitgestellt und vom Helm Chart als ENV in den Pod injiziert.
+* **DB-Passwort** (`KK_DB_PASSWORD`) ist der einzige sicherheitskritische Wert.
+* Im **Cluster-Betrieb** werden alle fünf DB-Connection-Werte (`KK_DB_HOST`, `KK_DB_PORT`, `KK_DB_NAME`, `KK_DB_USER`, `KK_DB_PASSWORD`) gemeinsam über einen Kubernetes-`Secret` bereitgestellt und vom Helm Chart per `secretKeyRef` als ENV in den Pod injiziert. Host, Port, Name und User sind nicht geheim, werden aber aus Konsistenz- und Rotationsgründen mit aufgenommen — der Connection-Block ist damit atomisch ersetzbar. Die Default-Keys im Secret sind `host`, `port`, `name`, `user`, `password`; die Zuordnung Key → ENV-Variable ist im Chart konfigurierbar (siehe [helm-chart.md](helm-chart.md), Sektion „Secrets & Konfiguration").
+* In **lokaler Entwicklung** kommen die Werte aus einer `.env`-Datei oder der Shell-Umgebung. Das Backend kennt keinen Unterschied zur Cluster-Variante — die ENV-Variablen sehen für den Prozess gleich aus.
 * Secrets dürfen **niemals** in Logs auftauchen. Pino wird mit einer Redaction-Liste konfiguriert, die mindestens `KK_DB_PASSWORD` und alle Pfade enthält, in denen Secrets durchlaufen können (z. B. Connection-Strings, Header `authorization`, `cookie`).
 * Beim Start dumpt das Backend **niemals** die ENV als Block. Beim Start darf es eine kuratierte Konfigurations-Zusammenfassung loggen (Host, Port, Datenbank-Name, Pool-Größen, OTLP-Endpoint vorhanden ja/nein) — Passwörter, Tokens oder ähnliche Werte werden nie ausgegeben, auch nicht maskiert.
 * `.env`-Dateien sind via `.gitignore` ausgeschlossen.
@@ -401,6 +404,12 @@ Der Container exponiert genau einen Port, gesteuert durch `KK_PORT` (Default `30
 Das Dockerfile enthält **keinen** `HEALTHCHECK`. Verfügbarkeit und Bereitschaft prüft Kubernetes ausschließlich über die Endpunkte `/livez` und `/readyz` (siehe API-Sektion); das vermeidet konkurrierende Health-Pfade. Wer den Container lokal ohne Kubernetes betreibt, kann diese Endpunkte ebenso direkt abfragen.
 
 ### Image-Tags
+
+Das Image wird in die **Forgejo Container Registry** gepusht und ist unter folgendem Pfad erreichbar:
+
+```
+git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend
+```
 
 Der Woodpecker-Workflow (siehe [woodpecker-workflow.md](woodpecker-workflow.md)) tagged das Image konsistent nach folgendem Schema:
 

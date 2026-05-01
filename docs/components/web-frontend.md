@@ -493,14 +493,18 @@ Multi-Stage-Build, beide Stages auf Alpine, um konsistent zum Backend zu bleiben
 * Cache-Header:
   * `index.html`: `Cache-Control: no-cache` — der Browser muss neu validieren, sonst werden alte Bundle-Hashes ausgeliefert.
   * Hashed Assets unter `assets/` (Vite-Default): `Cache-Control: public, max-age=31536000, immutable`.
-* Listen-Port: `8080` (non-root-fähig). Der Port ist im Helm Chart referenziert.
+* Listen-Port: `8080`. Der Port ist > 1024 (kein `CAP_NET_BIND_SERVICE` nötig) und im Helm Chart referenziert.
+* `pid /var/run/nginx.pid;` — direkt unter `/var/run`, **nicht** im Unterverzeichnis `/var/run/nginx/`. Das Verzeichnis `/var/run` wird vom Helm Chart als `emptyDir` gemountet.
+* Cache- und Temp-Pfade liegen unter `/var/cache/nginx` (`client_body_temp_path`, `proxy_temp_path`, `fastcgi_temp_path`, `uwsgi_temp_path`, `scgi_temp_path`). Auch `/var/cache/nginx` wird vom Helm Chart als `emptyDir` gemountet.
+* Logs gehen auf `stdout`/`stderr` (`access_log /dev/stdout;`, `error_log /dev/stderr;`) — kein Schreibzugriff auf `/var/log`.
 * Es gibt **kein** Reverse-Proxy zum Backend im nginx — die Origin-gleiche `/api/*`-Route übernimmt der Ingress (siehe [helm-chart.md](helm-chart.md)).
 * Server-Header von nginx werden minimiert (`server_tokens off;`).
 
 ### User & Dateisystem
 
-* Container läuft als **non-root**. Im `nginx:alpine`-Image wird der vorhandene `nginx`-User genutzt; dazu wird die nginx-Config angepasst, sodass weder PID-File noch Logs auf privilegierte Pfade zugreifen.
-* Read-only-Root-Filesystem ist Ziel; `emptyDir`-Volumes für `/var/cache/nginx` und `/var/run` werden im Helm Chart bereitgestellt.
+* Container läuft **vollständig** als non-root: das Frontend-Dockerfile setzt `USER nginx` (UID 101 aus dem `nginx:alpine`-Base-Image). Der nginx-Master-Prozess startet bereits als unprivilegierter User; es findet kein root → nginx-Wechsel beim Start statt.
+* Voraussetzung dafür ist die in „nginx-Konfiguration" beschriebene Anpassung: PID-File auf `/var/run/nginx.pid`, Cache-/Temp-Pfade unter `/var/cache/nginx`, Logs auf `stdout`/`stderr`, Listen-Port 8080.
+* Das Helm Chart setzt zusätzlich `runAsNonRoot: true`, `runAsUser: 101`, `runAsGroup: 101` und `readOnlyRootFilesystem: true`. Notwendige Schreibpfade (`/var/cache/nginx`, `/var/run`) werden als `emptyDir`-Volumes bereitgestellt — siehe [helm-chart.md](helm-chart.md), Sektion „Pod-Sicherheit".
 
 ### Port
 
@@ -508,9 +512,17 @@ Der Container exponiert genau einen Port: `8080`. Das `EXPOSE` im Dockerfile dok
 
 ### Healthcheck
 
-Das Dockerfile enthält **keinen** `HEALTHCHECK`. Kubernetes prüft Verfügbarkeit über eine HTTP-GET-Probe auf `/` bzw. eine dedizierte statische Datei `/healthz.txt`, die im Build erzeugt wird (Inhalt: `ok`). Details zur Probe-Konfiguration im Helm Chart.
+Das Dockerfile enthält **keinen** `HEALTHCHECK`. Kubernetes prüft Verfügbarkeit über eine HTTP-GET-Probe auf die dedizierte statische Datei **`/healthz.txt`** (Inhalt: `ok`). Diese Datei wird im Frontend-Build (Stage 1) **nach** `pnpm run build` als `dist/healthz.txt` erzeugt und durch das Kopieren von `dist/` in die nginx-Stage automatisch ausgeliefert. Sie ist damit unter `/healthz.txt` als statische Ressource erreichbar.
+
+Konkrete Probe-Konfiguration (alle drei Probes treffen `/healthz.txt`): siehe [helm-chart.md](helm-chart.md), Sektion „Probes".
 
 ### Image-Tags
+
+Das Image wird in die **Forgejo Container Registry** gepusht und ist unter folgendem Pfad erreichbar:
+
+```
+git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend
+```
 
 Tagging erfolgt analog zum Backend (siehe [backend.md](backend.md), Sektion „Image-Tags"):
 * `<sha>` immer,
