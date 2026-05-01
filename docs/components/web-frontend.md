@@ -124,18 +124,260 @@ Tests liegen **neben** dem getesteten Modul als `*.test.ts` / `*.test.tsx`. Ausn
 ## Styling
 
 * **Tailwind CSS** als einzige Styling-Schicht. Keine zusätzlichen CSS-in-JS-Lösungen.
-* Konfiguration in `tailwind.config.ts`. Theme-Tokens (Farben, Spacing, Radien) werden zentral dort definiert; einzelne Komponenten verwenden **keine** Magic-Number-Werte (`mt-[13px]` o. ä.) — nur Theme-Werte.
+* Konfiguration in `tailwind.config.ts`. Theme-Tokens (Farben, Spacing, Radien, Schatten, Typografie) werden zentral dort definiert; einzelne Komponenten verwenden **keine** Magic-Number-Werte (`mt-[13px]` o. ä.) — nur Theme-Werte.
 * **Dark Mode** über `darkMode: 'class'`. Die Klasse `dark` wird auf `<html>` gesetzt; Logik siehe nächste Sektion.
 * Eigene UI-Primitives leben unter `src/components/ui/`. Sie kapseln Tailwind-Klassen und stellen typisierte Props bereit. Composition über Props, kein Variants-Lib (`class-variance-authority` o. ä.) als verpflichtender Standard — falls eingeführt, hier dokumentieren.
 * Klassen-Reihenfolge wird durch `prettier-plugin-tailwindcss` automatisch normalisiert.
-* **A11y** ist Pflicht: alle interaktiven Elemente sind tastaturbedienbar, haben sichtbaren Fokus-Stil, und Form-Felder sind mit `<label>`-Elementen verbunden. `eslint-plugin-jsx-a11y` ist im Lint-Ruleset aktiv.
+* **A11y** ist Pflicht: alle interaktiven Elemente sind tastaturbedienbar, haben sichtbaren Fokus-Stil, und Form-Felder sind mit `<label>`-Elementen verbunden. `eslint-plugin-jsx-a11y` ist im Lint-Ruleset aktiv. Kontrast-Ziel ist **WCAG 2.1 AA** (4.5:1 für Body-Text, 3:1 für Large-Text und nicht-textuelle UI-Elemente) auf beiden Themes; Token-Paare im Theme werden gegen diese Schwelle getestet.
+
+Konkrete visuelle Festlegungen — Farb-Tokens, Typo-Skala, Radien, Schatten, Motion — sind in der nächsten Sektion „Visual Theme" beschrieben.
 
 ### Dark-Mode-Verhalten
 
 * Persistenz: `localStorage`-Schlüssel `kk-theme` mit Werten `'light' | 'dark' | 'system'`. Default beim ersten Besuch: `'system'`.
-* `'system'` folgt `window.matchMedia('(prefers-color-scheme: dark)')` und reagiert live auf System-Wechsel.
+* `'system'` folgt `window.matchMedia('(prefers-color-scheme: dark)')` und reagiert live auf System-Wechsel. Liefert das Match-Media kein Ergebnis (z. B. ältere Browser oder Privacy-Modi), gilt **`'light'`** als Fallback — passend zum warm-appetitlichen Erstkontakt.
 * In `index.html` läuft ein **inline Bootstrap-Skript** (synchron, vor dem React-Bundle), das den initialen Theme-Wert aus `localStorage` liest und die `dark`-Klasse setzt. Damit gibt es **keinen Flash of Wrong Theme** beim Reload.
 * Der Dark-Mode-Toggle in der UI schaltet zwischen `'light'`, `'dark'` und `'system'`; der gewählte Wert wird in `localStorage` geschrieben und sofort angewandt.
+
+## Visual Theme
+
+Knusperkiste trägt einen bewussten visuellen Charakter: **„knusprig & appetitlich"** — eine warme, AirFryer-nahe Bildwelt, kombiniert mit einem aufgeräumten, datennahen Layout in der Linie produktiver Tools (Linear-artig). Die folgenden Festlegungen sind **normativ** und werden 1:1 als Tokens in `tailwind.config.ts` abgebildet.
+
+### Charakter & Referenz
+
+* **Stimmung:** warm, lebensmittelnah, ohne Kitsch. Die Leitfarbe greift die Maillard-Bräune des AirFryers auf; die Neutraltöne erinnern an warmen Sand bzw. helles Holz, nicht an kaltes Grau.
+* **Layout-Referenz:** Linear-artig — viel Weißraum, klare Hierarchie, ruhige Tabellen/Listen, dezente Trennlinien statt schwerer Boxen.
+* **Reduktion vor Dekoration:** Farbe ist Akzent, nicht Fläche. Volle Akzentfarbe trägt nur der primäre Call-to-Action und ausgewählte aktive Zustände.
+
+### Farb-Tokens
+
+Alle Farben sind als semantische Tokens benannt; die konkreten Hex-Werte sind die **Startwerte** und können beim Implementieren um ±5 % Helligkeit nachjustiert werden, sofern die Kontrast-Schwelle (WCAG AA) gewahrt bleibt. Jede Anpassung wird hier eingetragen.
+
+#### Brand- und Akzentfarben
+
+| Token | Light | Dark | Verwendung |
+|---|---|---|---|
+| `brand.50` … `brand.900` (Krusten-Orange-Skala) | Skala um Basis `#D2691E` | gleiche Skala, im Dark-Mode wird `brand.400` als Akzent verwendet | Primärer CTA, aktive Tabs, Fokus-Akzente, Hover-Highlights |
+| `brand.DEFAULT` | `#D2691E` (≈ `brand.600`) | `#E8884A` (≈ `brand.400`) | Standard-Akzent in Light/Dark; sichert Kontrast auf jeweiliger Hintergrundfläche |
+| `herb.DEFAULT` (Olivgrün, sekundär) | `#6B7A3A` | `#9DAB6A` | Sekundäre Buttons, Info-Tags, ruhige Hervorhebungen |
+
+Olivgrün ist die einzige sekundäre Akzentfarbe und wird **sparsam** eingesetzt — primär für nicht-CTA-Aktionen, Info-Hinweise und tonale Badges.
+
+#### Neutraltöne (warm)
+
+Die Neutralskala ist **bewusst nicht das Tailwind-Default-Slate**. Sie hat einen leichten Gelb-/Braunstich, damit der warme Charakter erhalten bleibt.
+
+| Token | Light | Dark | Verwendung |
+|---|---|---|---|
+| `surface.base` | `#FAF6F0` (warmes Off-White) | `#1C1612` (sehr dunkles, warmes Anthrazit-Braun) | App-Hintergrund |
+| `surface.raised` | `#FFFFFF` | `#241D18` | Karten, Dialoge, erhöhte Flächen |
+| `surface.sunken` | `#F2EBE0` | `#15110D` | Tabellen-Streifen, eingelassene Bereiche |
+| `border.subtle` | `#E8DFCF` | `#3A2F26` | Dezente Trennlinien |
+| `border.strong` | `#C9BBA5` | `#54453A` | Aktive Eingabefelder, Fokusrahmen-Basis |
+| `text.primary` | `#2A2118` | `#F1E8DC` | Standard-Body-Text |
+| `text.secondary` | `#6B5A47` | `#B9A992` | Sekundäre Labels, Captions |
+| `text.muted` | `#8C7B66` | `#8E7E69` | Hilfstexte, deaktivierte Elemente |
+
+Im Dark-Mode wird **kein** reines Schwarz und im Light-Mode kein reines Weiß als Hintergrund verwendet — der warme Stich ist Teil der Marke.
+
+#### Status-Farben (themen-warm)
+
+Status-Tokens bleiben im Kosmos der Marke; sie sind **nicht** dieselben Hues wie der Brand-Akzent, damit Erfolg/Warnung/Fehler nicht mit dem CTA verwechselt werden.
+
+| Token | Light | Dark | Verwendung |
+|---|---|---|---|
+| `status.success` | `#3F6E3A` (Kräutergrün, dunkler/satter als `herb`) | `#7AB070` | Erfolgs-Toasts, „Gespeichert"-Hinweise |
+| `status.warning` | `#B8801A` (Bernstein) | `#E2A848` | Warnungen, nicht-kritische Hinweise |
+| `status.danger` | `#A8331E` (tiefes Tomatenrot) | `#E36A52` | Fehlermeldungen, Lösch-CTA, Validierungsfehler |
+| `status.info` | `herb.DEFAULT` | `herb.DEFAULT` (Dark-Variante) | Neutrale Hinweise; teilt sich Token mit `herb`, weil Info im warmen Kosmos genau das Olivgrün ist |
+
+`status.danger` darf farblich **nicht** in den Bereich des Brand-Orange driften (Hue-Abstand ≥ 25°), damit ein Lösch-Button auch ohne Lesen visuell als gefährlich erkennbar bleibt.
+
+### Typografie
+
+* **Schriftfamilie:** ein einziger Sans-Serif-Stack. Primär **Inter** (selbst gehostet, `woff2`, mit `font-display: swap`); Fallback-Stack: `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. Keine Web-Font-Downloads von Drittanbieter-CDNs (DSGVO + Reproducibility).
+* **Skala (kompakt-modern):**
+
+  | Token | Größe | Line-Height | Verwendung |
+  |---|---|---|---|
+  | `text-caption` | 12 px | 1.4 | Hilfstexte, Tabellen-Caption |
+  | `text-small` | 13 px | 1.5 | Sekundärer Body, Form-Hints |
+  | `text-body` | 14 px | 1.55 | Standard-Body |
+  | `text-lead` | 16 px | 1.5 | Hervorgehobene Body-Passagen |
+  | `text-h3` | 18 px | 1.3 | Sektions-Überschrift |
+  | `text-h2` | 22 px | 1.25 | Seiten-Sub-Headline |
+  | `text-h1` | 28 px | 1.2 | Seiten-Headline |
+
+* **Gewichte:** 400 (Body), 500 (Labels, Tabs), 600 (Headlines, primärer CTA-Text). Keine 700 oder höher — bleibt zur warmen Stimmung passend ruhig.
+* **Tabular Numerals:** in Tabellen-Spalten mit Zahlen (Temperatur, Dauer) wird `font-variant-numeric: tabular-nums` gesetzt, damit Spalten optisch ausgerichtet sind.
+
+### Form-Sprache: Radien, Schatten, Spacing
+
+* **Radien:**
+  * `radius-sm` = 6 px (Inputs, kleine Pills)
+  * `radius-md` = 10 px (Buttons, Cards)
+  * `radius-lg` = 14 px (Dialoge, große Container)
+  * `radius-full` = 9999 px (Tag-Pills, Avatare — nicht für Buttons)
+* **Schatten:** weich, mit warmem Stich. Keine harten Schwarz-Schatten.
+  * `shadow-sm`: `0 1px 2px rgba(60,40,20,0.06)`
+  * `shadow-md`: `0 4px 12px rgba(60,40,20,0.08)`
+  * `shadow-lg`: `0 12px 32px rgba(60,40,20,0.12)`
+  * Im Dark-Mode werden Schatten reduziert (`opacity * 0.5`) — Tiefe entsteht dort eher über `surface.raised` vs. `surface.base`.
+* **Spacing:** Tailwind-Default-Skala bleibt; eigene Tokens `space-section` (32 px) und `space-stack` (16 px) für vertikalen Rhythmus zwischen Sektionen bzw. innerhalb eines Stacks.
+* **Layout-Container:** Hauptinhalt ist auf **max. 1100 px Breite** zentriert, mit `px-6` (Mobile) bis `px-8` (≥ md) Seitenpadding. Breitere Viewports zeigen warmes `surface.base` links und rechts.
+
+### Komponenten-Spezifika
+
+* **Buttons:**
+  * Primär: gefüllt mit `brand.DEFAULT`, Text in `surface.raised` (Light) bzw. `surface.base` (Dark). Hover: eine Stufe dunkler im Light, eine Stufe heller im Dark. Fokus: 2 px Outline in `brand.DEFAULT` mit 2 px Offset auf `surface.base`.
+  * Sekundär: Outline-Stil, Border `border.strong`, Text `text.primary`. Hover füllt mit `surface.sunken`.
+  * Tertiär (Ghost): nur Text in `brand.DEFAULT`, Hover: `brand.50`-Hintergrund.
+  * Destruktiv: gefüllt mit `status.danger`. Wird ausschließlich in Lösch-Bestätigungs-Dialogen eingesetzt.
+* **Inputs:** `surface.raised`-Hintergrund, `border.subtle`-Rahmen, im Fokus `border.strong` + Akzent-Outline. Validierungsfehler tauschen den Rahmen auf `status.danger` und zeigen einen Hint-Text in derselben Farbe darunter.
+* **Tags / Badges (Programm- und Fach-Visualisierung):** abgerundete Pills (`radius-full`), kleines Padding (`px-2 py-0.5`), `text-caption` mit Gewicht 500. Programm-Werte erhalten **tonale Hintergründe** aus einer dedizierten Programm-Skala — gedämpfte, nicht-leuchtende Varianten der Theme-Farben:
+
+  | Programm | Farb-Familie (Light) | Farb-Familie (Dark) |
+  |---|---|---|
+  | `AIRFRY` | warm Bernstein (gedämpft) | gedämpftes Bernstein |
+  | `ROAST` | tiefes Krusten-Braun | helleres Krusten-Braun |
+  | `BAKE` | warmer Sand | warmer Sand (heller) |
+  | `GRILL` | Tomatenrot (gedämpft) | Tomatenrot (heller) |
+  | `REHEAT` | Olivgrün (gedämpft) | Olivgrün (heller) |
+  | `DRY` | hellbeige | hellbeige (heller) |
+  | `PROOF` | gedämpftes Gelb | gedämpftes Gelb (heller) |
+
+  Konkrete Hex-Werte werden bei Implementierung in `tailwind.config.ts` festgelegt und hier nachgetragen; sie müssen WCAG AA gegen ihren Text-Vordergrund erfüllen. Die Zuordnung Programm → Farb-Familie ist Teil der Strings/Mapper-Quelle (`src/strings/enums.ts`) und in Tests verankert.
+  Fach-Werte (`OBEN`/`UNTEN`/`EGAL`) werden als monochrome Pills in `surface.sunken` mit `text.secondary` dargestellt — sie sind eher Metadaten als Programmcharakteristik.
+* **Tabellen / Listen:** Zebra-Streifen über `surface.sunken`, Hover-Highlight in `brand.50` (Light) / `brand.900` mit niedriger Opazität (Dark). Sortierbare Spalten zeigen ein Lucide-`ArrowUp`/`ArrowDown` neben dem Spaltentitel.
+* **Dialoge:** zentriert, `surface.raised` mit `radius-lg` und `shadow-lg`. Backdrop in `rgba(60,40,20,0.5)` (warm, nicht reines Schwarz).
+* **Toasts:** rechts unten, `surface.raised` mit linker Akzentleiste in `status.*`. Auto-Dismiss nach 5 s, manuell schließbar, Fokus geht beim Erscheinen **nicht** automatisch zum Toast (sonst Tastatur-Falle).
+
+### Icons & Illustrationen
+
+* **Aktions-Icons:** **Lucide** (`lucide-react`). Strichstärke 1.5, Größe `16 px` neben Body-Text, `20 px` in Buttons, `24 px` für eigenständige Icon-Buttons. Icons übernehmen die aktuelle Textfarbe (`currentColor`).
+* **Empty-State-Illustration:** ein einziges, themen-spezifisches Inline-SVG: ein **stilisiertes AirFryer-Körbchen** als Linienzeichnung, monochrom in `brand.DEFAULT`, ca. 160 × 160 px. Wird genutzt, wenn die Liste leer ist (vor erster Nutzung) sowie auf der 404-Seite (mit angepasstem Begleittext). Das SVG lebt unter `src/components/illustrations/EmptyBasket.tsx` als React-Komponente und ist in Tests auf Render-Stabilität abgedeckt.
+* **Logo / Wortmarke:** Im App-Header steht die **Wortmarke „Knusperkiste"** in `text-h2`, Gewicht 600, Farbe `text.primary`. Links davon ein kleines stilisiertes Körbchen-Symbol (vereinfachte Form der Empty-State-Illustration), in `brand.DEFAULT`.
+* **Favicon:** ein einfaches, viereckiges Monogramm-Favicon. Quadrat in `brand.DEFAULT` mit `radius-md`, ein zentriertes weißes „K". Bereitgestellt als `favicon.svg` (modern) plus `favicon-32.png` und `favicon-180.png` (Apple-Touch). Kein vollständiges Logo-System — das ist explizit out-of-Scope.
+
+### Motion
+
+* **Default-Transitions:** `150 ms` mit `ease-out` für Hover- und Fokus-Zustandswechsel (Hintergrund, Border, Outline).
+* Modal-Open-Animation: `200 ms` `ease-out`, Backdrop fade + Modal scale `0.98 → 1.0`.
+* Toast-Einblendung: `180 ms` `ease-out`, Slide von rechts + fade.
+* **`prefers-reduced-motion: reduce`** wird respektiert: alle Transitions und Animationen werden in diesem Fall auf `0 ms` gesetzt; Funktionalität bleibt unverändert. Das ist via Tailwind-`motion-safe:`/`motion-reduce:`-Variants und einer globalen CSS-Regel im Stylesheet umgesetzt und in Tests verifiziert.
+
+### Token-Architektur
+
+* Tokens leben **einmal** in `tailwind.config.ts` unter `theme.extend`. CSS-Custom-Properties (`--color-brand`, `--color-surface-base`, …) werden für Tokens generiert, die ihren Wert je Theme ändern (alle Farben, Schatten); Tailwind referenziert diese Custom-Properties. Damit hängt der Theme-Wechsel an einer einzigen `dark`-Klasse auf `<html>`.
+* Die Custom-Properties werden in einem eigenen Stylesheet `src/styles/theme.css` deklariert, das von `src/main.tsx` importiert wird. Light-Werte stehen unter `:root`, Dark-Werte unter `:root.dark`.
+* Token-Namen sind die **einzige zugelassene Quelle** für Farben in Komponenten — keine Hex-Werte und keine `[#abcdef]`-Tailwind-Arbitrary-Values im UI-Code. ESLint erzwingt das via Regel auf `tailwindcss/no-custom-classname` bzw. einer `no-restricted-syntax`-Regel gegen Hex-Pattern in `.tsx`-Dateien.
+
+### Tests rund um das Theme
+
+* Ein **Token-Snapshot-Test** verifiziert, dass `tailwind.config.ts` für jedes semantische Token sowohl einen Light- als auch einen Dark-Wert exportiert — fehlt einer, bricht der Test.
+* Ein **Kontrast-Test** prüft definierte Token-Paare (`text.primary` / `surface.base`, `brand.DEFAULT` / `surface.raised`, `status.danger` / `surface.raised`, etc.) gegen WCAG AA in beiden Themes. Die Liste der geprüften Paare ist explizit; neue Token-Paare werden ergänzt, wenn Komponenten sie einführen.
+* Ein **Programm-Badge-Test** stellt sicher, dass jede Program-Enum-Variante eine zugewiesene Farb-Familie und ein deutsches Label hat (Exhaustive-Mapping).
+* Ein **Reduced-Motion-Test** rendert eine Komponente mit Animation und verifiziert via `matchMedia`-Mock, dass bei `reduce` keine Transitions aktiv sind.
+* E2E-Smoke-Test: Theme-Wechsel light → dark → system, Reload, kein Flash.
+
+## Responsive Design
+
+Das Frontend muss auf **Mobiltelefonen, Tablets und Desktop-Browsern** gleichermaßen gut bedienbar sein und gut aussehen. Die folgenden Festlegungen sind normativ.
+
+### Breakpoints
+
+Es gilt die **Tailwind-Default-Breakpoint-Skala**:
+
+| Token | Min-Breite | Typische Geräteklasse |
+|---|---|---|
+| (kein Modifier) | 0 | Mobile (Portrait, ≥ 320 px tatsächlich getestet) |
+| `sm` | 640 px | Mobile Querformat / kleines Tablet |
+| `md` | 768 px | Tablet Portrait |
+| `lg` | 1024 px | Tablet Querformat / kleiner Desktop |
+| `xl` | 1280 px | Desktop |
+| `2xl` | 1536 px | Großer Desktop |
+
+Eigene Breakpoints werden **nicht** eingeführt, ohne den Bedarf hier zu dokumentieren.
+
+### Mobile-First-Strategie
+
+* Alle Komponenten werden **Mobile-First** gestaltet: Default-Styles gelten für die schmalste sinnvolle Breite (≥ 320 px), Tailwind-Modifier (`sm:`, `md:`, `lg:`, `xl:`) erweitern nach oben.
+* `max-*`-Modifier sind die Ausnahme und nur erlaubt, wenn ein Mobile-First-Ausdruck deutlich unleserlicher wäre. Verwendung wird im Code-Review begründet.
+* Inhalte und Interaktionen **funktionieren auf Mobile vollständig** — kein Flow ist Desktop-only.
+
+### Eingabemodus & Touch
+
+* Das Layout berücksichtigt zusätzlich zu Breakpoints den Eingabemodus über die CSS-Media-Features `(pointer: coarse)` / `(pointer: fine)` und `(hover: hover)`. Zwei eigene Tailwind-Variants sind dafür registriert: `pointer-coarse:` und `hover-hover:`.
+* **Touch-Targets:** Jedes interaktive Element (Button, Icon-Button, Link in einer Liste, Tab, Toggle, Form-Input, Pagination-Button) hat eine Mindest-Trefferfläche von **44 × 44 px**. Visuell darf das Element kleiner sein, sofern um die sichtbare Form herum genug Padding/`::before`-Hitarea liegt, um auf 44 × 44 px zu kommen. Tests verifizieren dies für die zentralen Primitives.
+* **Hover-only-Aktionen sind verboten.** Aktionen, die auf Desktop nur per Hover sichtbar werden (z. B. „Bearbeiten"-Icons, die in einer Tabellenzeile beim Hovern erscheinen), müssen auf `pointer: coarse` **dauerhaft sichtbar** sein. Ein Test pro betroffener Komponente erzwingt das.
+* Hover-Effekte selbst werden nur unter `(hover: hover)` aktiv (`hover-hover:bg-…`), damit Touch-Geräte keine „kleben bleibenden" Hover-Zustände nach Tap zeigen.
+* `inputMode` und `type` der Form-Inputs werden semantisch gesetzt: `temperatureCelsius` und `durationMinutes` als `type="number"` mit `inputMode="numeric"`, damit Mobil-Tastaturen direkt numerisch öffnen.
+* `font-size` aller Form-Inputs ist auf Mobil mindestens `16 px` — sonst zoomt iOS Safari beim Fokussieren automatisch ein.
+
+### Layout-Verhalten je Breakpoint
+
+* **Container:** Max-Breite `1100 px`, zentriert. Seitenpadding skaliert: `px-4` (Mobile), `px-6` (`sm`), `px-8` (`lg`).
+* **Header:**
+  * Mobile (< `sm`): kompakte Höhe ~ 56 px, Wortmarke + kleines Körbchen-Symbol links, primärer CTA als Icon-Button rechts (Plus-Icon, Aria-Label „Rezept anlegen"). Kein Burger-Menü.
+  * `sm` und größer: Höhe ~ 64 px, Wortmarke + Symbol links, CTA als Button mit Text und Icon rechts. Theme-Toggle ist auf allen Breakpoints rechts neben dem CTA platziert.
+  * Es gibt **keine** Bottom-Tab-Bar und **kein** Burger-Menü — die App hat zu wenige Routen, um eine zweite Navigations-Ebene zu rechtfertigen.
+* **Liste:**
+  * < `sm`: **Karten-Layout**. Jede Karte zeigt Name (groß), Programm-Badge + Fach-Badge, Temperatur und Dauer in einer Zeile mit Icons, optional ein einzeiliger Notiz-Snippet (truncated). Tap auf die Karte navigiert zur Detailansicht. Sekundäraktionen (Bearbeiten/Löschen) liegen hinter einem Icon-Button mit Bestätigungs-Sheet.
+  * `sm` bis `< lg`: **Tabelle**, sichtbare Spalten: `Name`, `Programm`, `Fach`, `Temperatur`, `Dauer`, `lastChanged`. Spalte `additionalNotes` ist **ausgeblendet**; Inhalt bleibt in der Detailansicht zugänglich.
+  * `lg` und größer: Tabelle mit zusätzlich sichtbarer `additionalNotes`-Spalte (gekürzt mit `title`/Tooltip auf voller Notiz). Aktions-Spalte rechts mit Edit-/Delete-Icon-Buttons.
+* **Filter & Sortierung:**
+  * < `md`: Filter sind in einem **Bottom-Sheet** verborgen, das über einen „Filter"-Button (mit Badge für aktive Filter-Anzahl) oben in der Liste geöffnet wird. Das Sheet schließt per Backdrop-Tap, Escape und Drag-down. Sortierung wird im selben Sheet gewählt.
+  * `md` und größer: Filter und Sortierung als **inline Filterleiste** oberhalb der Liste, Felder horizontal gruppiert, mit „Zurücksetzen"-Link.
+  * URL-State (siehe „URL-State der Liste") bleibt in beiden Varianten identisch — die UI ist nur eine andere Repräsentation.
+* **Formulare (Neu/Bearbeiten):**
+  * < `md`: einspaltig, voll-breit, Felder vertikal gestapelt, Labels über den Feldern, Inputs mit großem Touch-Padding (≥ 44 px Höhe).
+  * `md` und größer: zweispaltig im Detail-Block — `temperatureCelsius` und `durationMinutes` nebeneinander, ebenso `program` und `fach`. `name` und `additionalNotes` bleiben voll-breit.
+  * Submit-Buttons sind unten in einer sticky Action-Bar verankert (innerhalb des Formular-Containers), damit sie auf Mobil ohne Scrollen erreichbar bleiben.
+* **Dialoge / Bottom-Sheets:**
+  * < `sm`: Modal-Dialoge werden als **Bottom-Sheet** (vom unteren Bildschirmrand einfahrend, abgerundete obere Ecken) dargestellt. Backdrop deckt den restlichen Screen.
+  * `sm` und größer: zentrierter Modal-Dialog (siehe „Visual Theme").
+  * Sowohl Sheet als auch Dialog haben Fokus-Trap, Escape-Schließen und reservieren initialen Fokus auf den primären Aktions-Button (Ausnahme: Lösch-Bestätigung — Fokus auf „Abbrechen").
+* **Toasts:**
+  * < `sm`: Toasts erscheinen **oben** mittig (unter dem Header), volle Breite minus Seitenpadding. Sie kollidieren so nicht mit dem Daumenbereich am unteren Bildschirmrand und nicht mit der iOS-Tastatur.
+  * `sm` und größer: rechts unten, wie in „Visual Theme" beschrieben.
+* **Pagination:**
+  * < `sm`: kompakt, nur „Zurück / Seite X von Y / Vor"-Variante mit Touch-tauglichen Buttons. Kein vollständiger Seitenzahlen-Strip.
+  * `sm` und größer: Seitenzahlen-Strip mit Vor/Zurück, plus `pageSize`-Selector.
+
+### Skalierung von Bildern und Icons
+
+* **Empty-State-Illustration:** 120 px (Mobile) → 160 px (`md`) → 200 px (`xl`). Über `width`/`height` als responsive Tailwind-Klassen, das SVG selbst skaliert verlustfrei.
+* **Header-Symbol (kleines Körbchen):** 20 px (Mobile) → 24 px (`md` und größer).
+* **Action-Icons** (Lucide): 16 px in dichtem Body, 20 px in Buttons — gleich auf allen Breakpoints, weil Buttons selbst über das 44-px-Target ohnehin groß genug sind.
+
+### Safe Areas (iOS / Notch)
+
+* Header und alle vom unteren Bildschirmrand andockenden Elemente (Bottom-Sheet, Mobile-Toast-Bereich, sticky Action-Bar in Formularen) respektieren `env(safe-area-inset-top|right|bottom|left)`.
+* `index.html` setzt `<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`, damit Safe-Area-Insets verfügbar werden.
+* Das App-Hintergrund-`html`-Element bekommt die Theme-Hintergrundfarbe, sodass die Bereiche **außerhalb** der Safe Area in der gleichen Farbe erscheinen wie der App-Hintergrund — kein weißer/schwarzer Notch-Rand.
+
+### Bilder & Performance
+
+* Aktuell werden keine Foto-Assets ausgeliefert. Wenn später Bilder dazukommen, gelten verbindlich: `srcset`/`sizes` für Pixeldichten und Viewport-Größen, `loading="lazy"` außerhalb des initialen Viewports, definierte `width`/`height` zur Vermeidung von Layout-Shift. Die Sektion ist dann zu erweitern.
+
+### Responsive Tests
+
+Die responsive Qualität ist Teil der Test-Suite und wird gegen drei verbindliche **Viewport-Profile** geprüft:
+
+| Profil | Viewport | Eingabe | Repräsentiert |
+|---|---|---|---|
+| Mobile | 390 × 844 | touch (`pointer: coarse`) | iPhone-Klasse |
+| Tablet | 820 × 1180 | touch (`pointer: coarse`) | iPad-Klasse |
+| Desktop | 1440 × 900 | mouse (`pointer: fine`) | Laptop/Desktop |
+
+* **Playwright-E2E-Suite** läuft pro User-Flow (Liste/Anlegen/Bearbeiten/Löschen/Theme-Wechsel) **einmal pro Profil**. Das ist über Playwright-Projekte konfiguriert.
+* Die Tests prüfen explizit Layout-Verzweigungen über Locator-Sichtbarkeit, z. B.:
+  * Auf Mobile ist der „Filter"-Button sichtbar, die inline Filterleiste **nicht**.
+  * Auf Desktop ist die inline Filterleiste sichtbar, der „Filter"-Button **nicht**.
+  * Auf Mobile rendert die Liste Karten (`role="list"` mit Listitems), auf Tablet/Desktop rendert sie eine Tabelle (`role="table"`).
+  * Auf Mobile ist die Spalte `additionalNotes` nicht im DOM bzw. visuell ausgeblendet; auf Desktop sichtbar.
+* **Component-Tests** decken zusätzlich responsive Helfer-Hooks (`useMediaQuery`, falls eingeführt) und Touch-Target-Größen der Primitives ab. Touch-Target-Tests messen die computed `min-height`/`min-width` der gerenderten Elemente und schlagen fehl, wenn unter 44 px.
+* **Visual-Regression-Snapshots** sind nicht verbindlich, dürfen aber auf Wunsch ergänzt werden — sie sind separat zu pflegen, damit Theme-Anpassungen nicht reihenweise Tests brechen.
 
 ## API-Anbindung
 
@@ -302,7 +544,7 @@ Wenn ein Codepfad ausnahmsweise nicht testbar ist, ist er mit einem Kommentar `/
 * **Unit-Tests** für Utilities, Mapper, Hooks (mit `@testing-library/react`-Renderer für Hook-Tests).
 * **Component-Tests** mit `@testing-library/react` + `@testing-library/user-event`. Interaktion erfolgt über Rolle/Label (`getByRole('button', { name: /speichern/i })`), nicht über Test-IDs, sofern die Rolle/Label eindeutig ist.
 * **MSW-Mocks** spiegeln das Backend-API typisiert. Mock-Handler nutzen die generierten OpenAPI-Typen, damit Schema-Drift sofort sichtbar wird.
-* **E2E-Tests** mit Playwright. Mindestens ein Smoke-Test pro User-Flow:
+* **E2E-Tests** mit Playwright. Pro User-Flow läuft ein Smoke-Test gegen alle drei Viewport-Profile (Mobile / Tablet / Desktop, siehe „Responsive Design → Responsive Tests"):
   * Liste laden, blättern, sortieren, filtern.
   * Rezept anlegen, in der Liste sehen.
   * Rezept bearbeiten, Änderung in der Detailansicht sehen.
@@ -312,7 +554,7 @@ Wenn ein Codepfad ausnahmsweise nicht testbar ist, ist er mit einem Kommentar `/
 
 ### Verbindung zu normativen Aussagen
 
-Jede normative Aussage dieser Datei (Pagination-Defaults, URL-State, Validierungs-Wertebereiche, Theme-Persistenz, Fehler-Mapping pro Problem-Typ, A11y-Properties, Cache-Header) muss durch mindestens einen Test abgedeckt sein. Tests, die eine Regel aus dieser Datei prüfen, referenzieren sie im Testnamen oder Kommentar (z. B. `web-frontend.md §Forms: temperatureCelsius 30–250`).
+Jede normative Aussage dieser Datei (Pagination-Defaults, URL-State, Validierungs-Wertebereiche, Theme-Persistenz, Fehler-Mapping pro Problem-Typ, A11y-Properties, Touch-Target-Größen, Layout-Verzweigungen je Breakpoint, Cache-Header) muss durch mindestens einen Test abgedeckt sein. Tests, die eine Regel aus dieser Datei prüfen, referenzieren sie im Testnamen oder Kommentar (z. B. `web-frontend.md §Forms: temperatureCelsius 30–250`, `web-frontend.md §Responsive: Filter-Sheet auf Mobile`).
 
 ## Verbindung zu globalen Coding-Regeln
 
@@ -328,11 +570,10 @@ Diese Datei ist normativ. Die globalen Regeln aus [../../AGENTS.md](../../AGENTS
 
 Die folgenden Punkte sind bewusst noch nicht entschieden. Agents dürfen sie **nicht** stillschweigend in Code festklopfen; sie sind beim Nutzer zu klären, bevor implementiert wird, und das Ergebnis ist in dieser Datei zu dokumentieren.
 
-* **Visuelles Design-System.** Konkrete Farb-Palette, Typografie und Spacing-Skala sind nicht festgelegt. Vor dem ersten ernsthaften UI-Schritt klären — sonst wird das Theme später teuer umgebaut.
 * **Variants-Lib für Primitives.** Ob `class-variance-authority` o. Ä. eingeführt wird, ist offen. Default bis zur Klärung: nein, einfache Props.
-* **Toast-/Notification-Lösung.** Eigene minimale Implementierung oder bestehende Lib (z. B. `sonner`)? Aktuell offen.
-* **Icon-Set.** Lucide, Heroicons, eigene SVGs? Offen.
-* **Fehler-Anzeige für `database-unavailable`.** Banner-Position und Wording sind festzulegen, sobald ein Design-System steht. Aktuell genügt eine textuelle Hinweisleiste oben.
+* **Toast-/Notification-Lösung.** Eigene minimale Implementierung oder bestehende Lib (z. B. `sonner`)? Aktuell offen. Das visuelle Verhalten (Position, Akzentleiste, Auto-Dismiss) steht in „Visual Theme" bereits fest.
+* **Konkrete Hex-Werte der Programm-Badge-Familien.** Die Zuordnung Programm → Farb-Familie ist festgelegt; die exakten Hex-Werte werden bei Implementierung in `tailwind.config.ts` finalisiert (Kontrast-Test ist die Schwelle) und hier nachgetragen.
+* **Fehler-Anzeige für `database-unavailable`.** Wording der Hinweisleiste ist festzulegen; visuelle Form (Banner oben in `status.warning`-Tönung) steht in „Visual Theme".
 * **PWA / Offline.** Nicht im MVP. Falls später eingeführt, sind Service-Worker-Strategie, Cache-Invalidation gegen das Backend-OpenAPI und Update-Prompts hier zu beschreiben.
 * **Bilder/Uploads.** Sobald das Feature im Backend kommt (siehe Backend-Doc, „Offene Fragen"), folgen UI-Entscheidungen: Drag&Drop, Vorschau, Cropping, Größenlimit-Anzeige.
 * **Bundle-Budget.** Eine harte Bundle-Größen-Schwelle im CI ist sinnvoll, aber noch nicht festgelegt. Vorschlag bei Implementierung: initiale JS ≤ 200 kB gzip.
