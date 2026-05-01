@@ -1,0 +1,99 @@
+# OpenAPI drift check.
+#
+# Verifies that frontend/openapi.json (committed) and frontend/src/api/generated.ts
+# (committed) are still in sync with the live backend OpenAPI document.
+#
+# Strategy: boot the backend against an ephemeral MariaDB service, fetch
+# /docs/json (the path that fastify-swagger-ui exposes — see web-frontend.md
+# 'Hinweis: OpenAPI-Endpoint-Pfad'), regenerate the frontend types and fail
+# the pipeline if there is any uncommitted diff.
+#
+# Anchors:
+#   - docs/components/web-frontend.md (Sektion 'OpenAPI-Typen-Generierung')
+#   - docs/components/woodpecker-workflow.md (OpenAPI Drift-Check)
+
+when:
+  - event: [push, tag, pull_request, manual]
+
+services:
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: knusperkiste
+      MARIADB_USER: knusperkiste
+      MARIADB_PASSWORD: knusperkiste
+      MARIADB_CHARACTER_SET_SERVER: utf8mb4
+      MARIADB_COLLATION_SERVER: utf8mb4_unicode_ci
+
+steps:
+  install:
+    image: node:22-alpine
+    commands:
+      - corepack enable
+      - corepack prepare pnpm@latest --activate
+      - cd backend && pnpm install --frozen-lockfile
+      - cd ../frontend && pnpm install --frozen-lockfile
+    depends_on: []
+
+  build-backend:
+    image: node:22-alpine
+    directory: backend
+    commands:
+      - corepack enable
+      - pnpm run build
+    depends_on: [install]
+
+  fetch-openapi:
+    image: node:22-alpine
+    environment:
+      KK_DB_HOST: mariadb
+      KK_DB_PORT: "3306"
+      KK_DB_NAME: knusperkiste
+      KK_DB_USER: knusperkiste
+      KK_DB_PASSWORD: knusperkiste
+      KK_PORT: "3000"
+      KK_HOST: "0.0.0.0"
+      NODE_ENV: production
+    commands:
+      - apk add --no-cache curl
+      - corepack enable
+      # Start backend in background; it applies migrations and binds on :3000.
+      - cd backend
+      - node dist/server.js &
+      - BACKEND_PID=$!
+      # Wait for /readyz to return 200 (DB up + migrations applied).
+      # Timeout: 60 attempts x 1s = 60s, matches backend-doc startup tolerance.
+      - >
+        for i in $(seq 1 60); do
+          if curl -sf http://127.0.0.1:3000/readyz >/dev/null; then
+            echo "backend ready after $i attempts"
+            break
+          fi
+          if [ "$i" = "60" ]; then
+            echo "backend did not become ready in 60s" >&2
+            kill $BACKEND_PID || true
+            exit 1
+          fi
+          sleep 1
+        done
+      - curl -sf http://127.0.0.1:3000/docs/json -o ../frontend/openapi.json
+      - kill $BACKEND_PID || true
+      - wait $BACKEND_PID || true
+    depends_on: [build-backend]
+
+  regenerate-types:
+    image: node:22-alpine
+    directory: frontend
+    commands:
+      - corepack enable
+      - pnpm api:generate
+    depends_on: [fetch-openapi]
+
+  drift-check:
+    # Hard fail if the freshly fetched openapi.json or the regenerated
+    # generated.ts differ from what is committed in the repo.
+    image: alpine/git:2.45.2
+    commands:
+      - git diff --exit-code -- frontend/openapi.json frontend/src/api/generated.ts
+    depends_on: [regenerate-types]

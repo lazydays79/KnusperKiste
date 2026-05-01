@@ -39,3 +39,12 @@ Wenn ein Agent eine dieser Komponenten anlegt oder verändert: **bitte das jewei
 * Vor dem Schreiben von Code: prüfen, ob die nötigen Festlegungen (z. B. Framework, Testrunner) in dieser Datei dokumentiert sind. Falls nicht — **beim Nutzer rückfragen**, bevor du eine Wahl triffst, da diese Wahl alle Folgearbeit prägt.
 * Tests sind kein Nice-to-have. Code ohne Test ist regelwidrig.
 * UI-Strings nie in Englisch hardcoden. Wenn noch keine i18n-Lösung existiert, muss diese Frage geklärt werden, bevor UI-Code entsteht.
+
+## Test-Stacks pro Code-Sprache
+
+| Sprache / Ort | Testrunner | Coverage-Tool | Anker |
+|---|---|---|---|
+| TypeScript Backend (`backend/`) | Vitest | `@vitest/coverage-v8` | [docs/components/backend.md](docs/components/backend.md) |
+| TypeScript Frontend (`frontend/`) | Vitest + Testing Library; Playwright für E2E | `@vitest/coverage-v8` | [docs/components/web-frontend.md](docs/components/web-frontend.md) |
+| Helm-Templates (`charts/`) | `helm-unittest` + `kubeconform` | Branch-/Verzweigungs-Review (siehe Helm-Doc) | [docs/components/helm-chart.md](docs/components/helm-chart.md) |
+| Bash CI-Helper (`scripts/ci/`) | Bats-Core (`bats`) | `kcov --include-path=scripts/ci` | [docs/components/woodpecker-workflow.md](docs/components/woodpecker-workflow.md) |

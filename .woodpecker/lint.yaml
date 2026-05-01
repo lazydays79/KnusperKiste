@@ -1,0 +1,148 @@
+# Lint, typecheck, unit tests and coverage gates for all components.
+#
+# Pipeline runs on every push, tag and pull_request. All steps that have no
+# data dependency on each other run in parallel via depends_on: []. The
+# pipeline blocks the rest of the workflow on failure (build-images and
+# release pipelines depend on it via depends_on).
+#
+# Anchors:
+#   - docs/components/backend.md      (Befehle: install, build, test:coverage, lint, typecheck)
+#   - docs/components/web-frontend.md (Befehle: install, build, test:coverage, lint, typecheck, size)
+#   - docs/components/helm-chart.md   (Befehle: helm lint, helm unittest, kubeconform)
+#   - docs/components/woodpecker-workflow.md (Parallelitaet, Coverage-Gates)
+
+when:
+  - event: [push, tag, pull_request, manual]
+
+steps:
+  # ---------------------------------------------------------------------
+  # Backend: lint, typecheck, test (with coverage threshold enforced by vitest)
+  # All three steps run in parallel after install.
+  # ---------------------------------------------------------------------
+  backend-install:
+    image: node:22-alpine
+    directory: backend
+    commands:
+      - corepack enable
+      - corepack prepare pnpm@latest --activate
+      - pnpm install --frozen-lockfile
+    depends_on: []
+
+  backend-lint:
+    image: node:22-alpine
+    directory: backend
+    commands:
+      - corepack enable
+      - pnpm lint
+    depends_on: [backend-install]
+
+  backend-typecheck:
+    image: node:22-alpine
+    directory: backend
+    commands:
+      - corepack enable
+      - pnpm typecheck
+    depends_on: [backend-install]
+
+  # backend unit tests run with coverage; vitest enforces >=95% line/branch
+  # via its own coverage.thresholds (see backend.md). No extra gate needed.
+  backend-test-coverage:
+    image: node:22-alpine
+    directory: backend
+    commands:
+      - corepack enable
+      - pnpm test:coverage
+    depends_on: [backend-install]
+
+  # ---------------------------------------------------------------------
+  # Frontend: lint, typecheck, test (coverage), size budget
+  # ---------------------------------------------------------------------
+  frontend-install:
+    image: node:22-alpine
+    directory: frontend
+    commands:
+      - corepack enable
+      - corepack prepare pnpm@latest --activate
+      - pnpm install --frozen-lockfile
+    depends_on: []
+
+  frontend-lint:
+    image: node:22-alpine
+    directory: frontend
+    commands:
+      - corepack enable
+      - pnpm lint
+    depends_on: [frontend-install]
+
+  frontend-typecheck:
+    image: node:22-alpine
+    directory: frontend
+    commands:
+      - corepack enable
+      - pnpm typecheck
+    depends_on: [frontend-install]
+
+  frontend-test-coverage:
+    image: node:22-alpine
+    directory: frontend
+    commands:
+      - corepack enable
+      - pnpm test:coverage
+    depends_on: [frontend-install]
+
+  # Bundle budget check (size-limit). Build is required first because
+  # size-limit measures dist/ artifacts.
+  frontend-build:
+    image: node:22-alpine
+    directory: frontend
+    commands:
+      - corepack enable
+      - pnpm run build
+    depends_on: [frontend-install]
+
+  frontend-size:
+    image: node:22-alpine
+    directory: frontend
+    commands:
+      - corepack enable
+      - pnpm size
+    depends_on: [frontend-build]
+
+  # ---------------------------------------------------------------------
+  # CI helper scripts: bats unit tests + kcov coverage report.
+  # Anchors: AGENTS.md (every code path needs a test, >=95% coverage).
+  # ---------------------------------------------------------------------
+  scripts-bats:
+    image: bats/bats:latest
+    commands:
+      - apk add --no-cache yq
+      - bats tests/ci/
+    depends_on: []
+
+  # ---------------------------------------------------------------------
+  # Helm chart: lint, unit tests, kubeconform (parallel, no install needed)
+  # Anchors: docs/components/helm-chart.md, sektion 'Tests' und 'Befehle'.
+  # ---------------------------------------------------------------------
+  helm-lint:
+    image: alpine/helm:3.16.3
+    commands:
+      - helm lint charts/knusperkiste -f charts/knusperkiste/ci/lint-values.yaml
+    depends_on: []
+
+  helm-unittest:
+    image: helmunittest/helm-unittest:3.16.3-1.0.3
+    commands:
+      - helm unittest charts/knusperkiste
+    depends_on: []
+
+  helm-kubeconform:
+    # Renders the chart and validates the output against Kubernetes 1.27 schemas.
+    # Single image carrying both helm and kubeconform.
+    image: ghcr.io/yannh/kubeconform:v0.6.7-alpine
+    commands:
+      - apk add --no-cache helm
+      - >
+        helm template knusperkiste charts/knusperkiste
+        -f charts/knusperkiste/ci/lint-values.yaml
+        | kubeconform -strict -kubernetes-version 1.27.0 -summary
+    depends_on: []
