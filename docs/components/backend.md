@@ -72,3 +72,7 @@ In Logs dürfen keine Secrets stehen. Ansonsten soll jeder Zugriff geloggt werde
 ## Observability
 
 Metriken, Logs und Traces sollen über OpenTelemetry verfügbar sein.
+
+## Laufzeit
+
+Die Applikation wird in einem Container laufen. Ein Dockerfile ist zu erzeugen.
