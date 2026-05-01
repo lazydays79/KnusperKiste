@@ -1,6 +1,6 @@
-# KnusperKiste
+# Knusperkiste
 
-Webapplikation zur Verwaltung einfacher Rezepte für eine Heißluftfritteuse / AirFryer. Entwicklung erfolgt per VibeCoding.
+Webapplikation zur Verwaltung einfacher Rezepte für eine Heißluftfritteuse / AirFryer. Entwicklung erfolgt per VibeCoding, ein LLM erzeugt den Code, ein Mensch führt Reviews und Merges durch.
 
 ## Sprache (wichtig, abweichend von Defaults)
 
@@ -14,16 +14,17 @@ Diese Regeln gelten ohne Ausnahme:
 
 * Für jeden produktiven Codepfad muss ein Unittest existieren.
 * Tests sollen nachweisen, dass der Code die Anweisungen aus den Markdown-Dateien dieses Repos erfüllt — d. h. Tests beziehen sich nicht nur auf Implementierungsdetails, sondern auf die hier dokumentierten Regeln und Komponentenbeschreibungen.
-* Testabdeckung: nahezu 100 %. Ungetesteter Code muss explizit als solcher markiert sein (Kommentar im Code + Hinweis im PR/Commit).
+* Testabdeckung: Line- und Branch Coverage muss bei >95% liegen. Ungetesteter Code muss explizit als solcher markiert mit einem Kommentar markiert sein. In dem Kommentar muss eine Begründung stehen, warum der Code nicht testbar ist.
 * Bei Unklarheiten: **nachfragen, nicht raten.** Annahmen sind keine zulässige Vorgehensweise.
 
 ## Architektur (geplant)
 
-Knusperkiste besteht aus drei Komponenten. Stand jetzt sind sie noch **nicht implementiert** — das Repo ist im Greenfield-Zustand:
+Knusperkiste besteht aus mehreren Komponenten. Stand jetzt sind sie noch **nicht implementiert** — das Repo ist im Greenfield-Zustand:
 
 * **Backend** — Node.js. Details noch nicht festgelegt.
 * **Web Frontend** — Details noch nicht festgelegt.
 * **Helm Chart** — für Deployment. Details noch nicht festgelegt.
+* **Woodpecker Workflow** — erzeugt und veröffentlicht Container Images in einer Forgejo Container Registry sowie das Helm Chart in einer Forgejo Package Registry.
 
 Wenn ein Agent eine dieser Komponenten anlegt: **bitte die jeweilige Sektion in dieser Datei mit den getroffenen Entscheidungen aktualisieren** (Sprache/Framework, Build-Tool, Testrunner, Coverage-Tool, exakte Befehle für `install / build / test / lint / typecheck`, Pfad zur Komponente). Nachfolgende Agents werden sich auf diese Datei verlassen.
 
