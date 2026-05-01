@@ -1,0 +1,306 @@
+suite: deployment-frontend
+templates:
+  - deployment-frontend.yaml
+release:
+  name: kk
+  namespace: knusperkiste
+set:
+  backend.database.existingSecret: kk-db
+tests:
+  - it: helm-chart.md §Update-Strategien - frontend uses RollingUpdate maxSurge=1 maxUnavailable=0
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: RollingUpdate
+      - equal:
+          path: spec.strategy.rollingUpdate.maxSurge
+          value: 1
+      - equal:
+          path: spec.strategy.rollingUpdate.maxUnavailable
+          value: 0
+
+  - it: helm-chart.md §Probes - liveness probes /healthz.txt
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz.txt
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
+          value: http
+
+  - it: helm-chart.md §Probes - readiness probes /healthz.txt
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /healthz.txt
+
+  - it: helm-chart.md §Probes - startup probes /healthz.txt
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /healthz.txt
+
+  - it: helm-chart.md §Probes - default frontend probe timing
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 10
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 1
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.periodSeconds
+          value: 10
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.periodSeconds
+          value: 2
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 10
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+          value: 0
+
+  - it: helm-chart.md §Probes - timing overrides are propagated
+    set:
+      frontend.probes.liveness.periodSeconds: 20
+      frontend.probes.readiness.failureThreshold: 6
+      frontend.probes.startup.failureThreshold: 30
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 20
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.failureThreshold
+          value: 6
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 30
+
+  # --- Frontend volumes (helm-chart.md §Tests: Frontend-Volumes) -----------
+  - it: helm-chart.md §Frontend-Volumes - emptyDir mounted at /var/cache/nginx
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: nginx-cache
+            mountPath: /var/cache/nginx
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: nginx-cache
+            emptyDir: {}
+
+  - it: helm-chart.md §Frontend-Volumes - emptyDir mounted at /var/run
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: nginx-run
+            mountPath: /var/run
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: nginx-run
+            emptyDir: {}
+
+  # --- Pod security (helm-chart.md §Pod-Sicherheit) -----------------------
+  - it: helm-chart.md §Pod-Sicherheit - default pod security context
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+
+  - it: helm-chart.md §Pod-Sicherheit - default container security context
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value:
+            - ALL
+
+  - it: helm-chart.md §Pod-Sicherheit - operator can override individual fields via deep-merge
+    set:
+      frontend.podSecurityContext.fsGroup: 101
+      frontend.containerSecurityContext.allowPrivilegeEscalation: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 101
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+
+  # --- ServiceAccount & token mount ---------------------------------------
+  - it: pod has automountServiceAccountToken=false
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: pod uses chart-managed ServiceAccount when create=true
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: kk-knusperkiste-frontend
+
+  - it: pod uses explicit SA name when create=false
+    set:
+      frontend.serviceAccount.create: false
+      frontend.serviceAccount.name: my-front-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: my-front-sa
+
+  # --- Image reference (helm-chart.md §Tests: Image-Referenz) -------------
+  - it: helm-chart.md §Image-Referenz - empty tag falls back to AppVersion
+    chart:
+      appVersion: 9.9.9
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend:9.9.9
+
+  - it: helm-chart.md §Image-Referenz - explicit tag wins
+    set:
+      frontend.image.tag: feat-x
+    chart:
+      appVersion: 9.9.9
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend:feat-x
+
+  - it: helm-chart.md §Image-Referenz - digest wins over tag
+    set:
+      frontend.image.tag: feat-x
+      frontend.image.digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    chart:
+      appVersion: 9.9.9
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+  # --- Container port (helm-chart.md §Werte) ------------------------------
+  - it: container port matches frontend.http.port (default 8080)
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].name
+          value: http
+
+  - it: container port follows frontend.http.port override
+    set:
+      frontend.http.port: 8081
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8081
+
+  # --- replicaCount, no hard limit ---------------------------------------
+  - it: replicaCount default is 1
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+
+  - it: replicaCount override is propagated (frontend is stateless)
+    set:
+      frontend.replicaCount: 3
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 3
+
+  # --- Resources, image pull policy, image pull secrets ------------------
+  - it: default resources are wired to the spec
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 10m
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 32Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+          value: 200m
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 128Mi
+
+  - it: top-level imagePullSecrets propagate to the pod spec
+    set:
+      imagePullSecrets:
+        - name: registry-creds
+    asserts:
+      - contains:
+          path: spec.template.spec.imagePullSecrets
+          content:
+            name: registry-creds
+
+  # --- Labels and selectors ----------------------------------------------
+  - it: selector is stable (no version label)
+    asserts:
+      - isNull:
+          path: spec.selector.matchLabels["app.kubernetes.io/version"]
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: frontend
+
+  - it: extra pod labels and annotations are merged
+    set:
+      frontend.podLabels:
+        team: kitchen
+      frontend.podAnnotations:
+        kk.example.com/note: hello
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: kitchen
+      - equal:
+          path: spec.template.metadata.annotations["kk.example.com/note"]
+          value: hello
+
+  - it: nodeSelector, tolerations and affinity are propagated when set
+    set:
+      frontend.nodeSelector:
+        disktype: ssd
+      frontend.tolerations:
+        - key: kk
+          operator: Exists
+      frontend.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kk
+                    operator: Exists
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector.disktype
+          value: ssd
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            key: kk
+            operator: Exists
+      - isNotNull:
+          path: spec.template.spec.affinity.nodeAffinity

@@ -1,0 +1,163 @@
+{{- /*
+Backend Deployment.
+Spec references throughout (see docs/components/helm-chart.md):
+- §Werte: backend.replicaCount must be exactly 1.
+  Enforced by values.schema.json `const: 1` at /backend/replicaCount; the
+  schema runs for `helm install`, `helm upgrade` and `helm template`, so the
+  guard is implemented declaratively and tested via the schema rejection.
+- §Secrets & Konfiguration: backend.database.existingSecret is mandatory.
+  Enforced by values.schema.json `minLength: 1` at /backend/database/existingSecret.
+- §Update-Strategien: strategy.type=Recreate (no parallel migrations).
+- §Probes: liveness=/livez, readiness=/readyz, startup=/livez (DB-independent).
+- §Pod-Sicherheit: runAsNonRoot, seccomp RuntimeDefault, readOnlyRootFilesystem,
+  allowPrivilegeEscalation=false, capabilities drop ALL.
+*/ -}}
+{{- $defaultPodSecurityContext := dict
+  "runAsNonRoot" true
+  "seccompProfile" (dict "type" "RuntimeDefault")
+-}}
+{{- $defaultContainerSecurityContext := dict
+  "allowPrivilegeEscalation" false
+  "readOnlyRootFilesystem" true
+  "capabilities" (dict "drop" (list "ALL"))
+-}}
+{{- $podSecurityContext := mergeOverwrite (deepCopy $defaultPodSecurityContext) .Values.backend.podSecurityContext -}}
+{{- $containerSecurityContext := mergeOverwrite (deepCopy $defaultContainerSecurityContext) .Values.backend.containerSecurityContext -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "knusperkiste.componentFullname" (list . "backend") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "knusperkiste.labels" (list . "backend") | nindent 4 }}
+spec:
+  replicas: {{ .Values.backend.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "knusperkiste.selectorLabels" (list . "backend") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "knusperkiste.labels" (list . "backend") | nindent 8 }}
+        {{- with .Values.backend.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.backend.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "knusperkiste.serviceAccountName" (list . "backend") }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $podSecurityContext | nindent 8 }}
+      containers:
+        - name: backend
+          image: {{ include "knusperkiste.image" (dict "image" .Values.backend.image "appVersion" .Chart.AppVersion) | quote }}
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          securityContext:
+            {{- toYaml $containerSecurityContext | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.http.port }}
+              protocol: TCP
+          env:
+            # NODE_ENV is fixed to production for container operation; override via extraEnv if necessary.
+            - name: NODE_ENV
+              value: production
+            - name: KK_HOST
+              value: {{ .Values.backend.http.host | quote }}
+            - name: KK_PORT
+              value: {{ .Values.backend.http.port | int | quote }}
+            - name: KK_LOG_LEVEL
+              value: {{ .Values.backend.logging.level | quote }}
+            - name: KK_HTTP_BODY_LIMIT_BYTES
+              value: {{ .Values.backend.http.bodyLimitBytes | int | quote }}
+            - name: KK_DB_POOL_MIN
+              value: {{ .Values.backend.pool.min | int | quote }}
+            - name: KK_DB_POOL_MAX
+              value: {{ .Values.backend.pool.max | int | quote }}
+            - name: KK_DB_CONNECT_TIMEOUT_MS
+              value: {{ .Values.backend.pool.connectTimeoutMs | int | quote }}
+            - name: KK_DB_IDLE_TIMEOUT_MS
+              value: {{ .Values.backend.pool.idleTimeoutMs | int | quote }}
+            - name: KK_DB_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backend.database.existingSecret | quote }}
+                  key: {{ .Values.backend.database.secretKeys.host | quote }}
+            - name: KK_DB_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backend.database.existingSecret | quote }}
+                  key: {{ .Values.backend.database.secretKeys.port | quote }}
+            - name: KK_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backend.database.existingSecret | quote }}
+                  key: {{ .Values.backend.database.secretKeys.name | quote }}
+            - name: KK_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backend.database.existingSecret | quote }}
+                  key: {{ .Values.backend.database.secretKeys.user | quote }}
+            - name: KK_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.backend.database.existingSecret | quote }}
+                  key: {{ .Values.backend.database.secretKeys.password | quote }}
+            {{- if .Values.backend.otel.endpoint }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ .Values.backend.otel.endpoint | quote }}
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: {{ .Values.backend.otel.protocol | quote }}
+            - name: OTEL_SERVICE_NAME
+              value: {{ .Values.backend.otel.serviceName | quote }}
+            {{- end }}
+            {{- with .Values.backend.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: 0
+            periodSeconds: {{ .Values.backend.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.backend.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.backend.probes.liveness.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 0
+            periodSeconds: {{ .Values.backend.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.backend.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.backend.probes.readiness.failureThreshold }}
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: http
+            initialDelaySeconds: 0
+            periodSeconds: {{ .Values.backend.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.backend.probes.startup.timeoutSeconds }}
+            failureThreshold: {{ .Values.backend.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+      {{- with .Values.backend.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.backend.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

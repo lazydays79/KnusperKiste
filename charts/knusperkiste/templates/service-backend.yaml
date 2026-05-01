@@ -1,0 +1,21 @@
+{{- /*
+Backend Service.
+Spec §Networking → Services: ClusterIP, port 80, targetPort = backend.http.port.
+Service type and exposed port are intentionally not configurable via values.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "knusperkiste.componentFullname" (list . "backend") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "knusperkiste.labels" (list . "backend") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "knusperkiste.selectorLabels" (list . "backend") | nindent 4 }}

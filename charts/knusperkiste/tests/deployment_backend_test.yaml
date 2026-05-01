@@ -1,0 +1,525 @@
+suite: deployment-backend
+templates:
+  - deployment-backend.yaml
+release:
+  name: kk
+  namespace: knusperkiste
+# Default values applied to every test in this suite. Individual tests can
+# override or extend with `set:`.
+set:
+  backend.database.existingSecret: kk-db
+tests:
+  # --- Replica guard (helm-chart.md §Werte, §Migrations) -------------------
+  - it: helm-chart.md §Migrations - replicaCount=1 renders cleanly
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.replicas
+          value: 1
+
+  - it: helm-chart.md §Migrations - replicaCount=2 fails (schema rejects)
+    set:
+      backend.replicaCount: 2
+    asserts:
+      # The values.schema.json's `const: 1` rejects this before the template
+      # is rendered. The fail message references replicaCount.
+      - failedTemplate:
+          errorPattern: "/backend/replicaCount.*value must be 1"
+
+  - it: helm-chart.md §Migrations - replicaCount=0 fails (schema rejects)
+    set:
+      backend.replicaCount: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "/backend/replicaCount.*value must be 1"
+
+  # --- Mandatory existingSecret (helm-chart.md §Secrets & Konfiguration) ---
+  - it: helm-chart.md §Secrets - missing existingSecret fails (schema rejects)
+    set:
+      backend.database.existingSecret: ""
+    asserts:
+      # The values.schema.json's `minLength: 1` rejects empty strings before
+      # the template is rendered, with a clear path to the offending field.
+      - failedTemplate:
+          errorPattern: "/backend/database/existingSecret.*minLength"
+
+  - it: helm-chart.md §Secrets - existingSecret set renders all 5 secretKeyRef entries
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_HOST
+            valueFrom:
+              secretKeyRef:
+                name: kk-db
+                key: host
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_PORT
+            valueFrom:
+              secretKeyRef:
+                name: kk-db
+                key: port
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_NAME
+            valueFrom:
+              secretKeyRef:
+                name: kk-db
+                key: name
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_USER
+            valueFrom:
+              secretKeyRef:
+                name: kk-db
+                key: user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: kk-db
+                key: password
+
+  - it: helm-chart.md §Secrets - secretKeys override is propagated to env entries
+    set:
+      backend.database.secretKeys.host: DB_HOST
+      backend.database.secretKeys.port: DB_PORT
+      backend.database.secretKeys.name: DB_NAME
+      backend.database.secretKeys.user: DB_USER
+      backend.database.secretKeys.password: DB_PASS
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_HOST
+            valueFrom:
+              secretKeyRef:
+                name: kk-db
+                key: DB_HOST
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: kk-db
+                key: DB_PASS
+
+  # --- Update strategy (helm-chart.md §Update-Strategien) -----------------
+  - it: helm-chart.md §Update-Strategien - backend uses Recreate
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - isNull:
+          path: spec.strategy.rollingUpdate
+
+  # --- Probes (helm-chart.md §Probes) -------------------------------------
+  - it: helm-chart.md §Probes - liveness probes /livez
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /livez
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
+          value: http
+
+  - it: helm-chart.md §Probes - readiness probes /readyz
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
+          value: http
+
+  - it: helm-chart.md §Probes - startup probes /livez (DB-independent)
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /livez
+
+  - it: helm-chart.md §Probes - default timing values are wired to the spec
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 10
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.timeoutSeconds
+          value: 2
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.failureThreshold
+          value: 3
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.periodSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.periodSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 60
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+          value: 0
+
+  - it: helm-chart.md §Probes - timing overrides are propagated
+    set:
+      backend.probes.liveness.periodSeconds: 30
+      backend.probes.readiness.timeoutSeconds: 5
+      backend.probes.startup.failureThreshold: 120
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.periodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.timeoutSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 120
+
+  # --- Pod security (helm-chart.md §Pod-Sicherheit) -----------------------
+  - it: helm-chart.md §Pod-Sicherheit - default pod security context
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+
+  - it: helm-chart.md §Pod-Sicherheit - default container security context
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value:
+            - ALL
+
+  - it: helm-chart.md §Pod-Sicherheit - operator can override individual fields via deep-merge
+    set:
+      backend.podSecurityContext.runAsUser: 2000
+      backend.containerSecurityContext.readOnlyRootFilesystem: false
+    asserts:
+      # Overridden field
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 2000
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: false
+      # Defaults are preserved
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+
+  # --- ServiceAccount & token mount ---------------------------------------
+  - it: pod has automountServiceAccountToken=false
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: pod uses the chart-managed ServiceAccount when create=true
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: kk-knusperkiste-backend
+
+  - it: pod uses an explicit serviceAccount name when configured
+    set:
+      backend.serviceAccount.create: false
+      backend.serviceAccount.name: my-sa
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: my-sa
+
+  # --- Image reference (helm-chart.md §Tests: Image-Referenz) -------------
+  - it: helm-chart.md §Image-Referenz - empty tag falls back to AppVersion
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend:1.2.3
+
+  - it: helm-chart.md §Image-Referenz - explicit tag wins over AppVersion
+    chart:
+      appVersion: 1.2.3
+    set:
+      backend.image.tag: deadbeef
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend:deadbeef
+
+  - it: helm-chart.md §Image-Referenz - digest wins over tag and AppVersion
+    chart:
+      appVersion: 1.2.3
+    set:
+      backend.image.tag: deadbeef
+      backend.image.digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+  # --- Plain ENV (helm-chart.md §Werte / §Übrige Konfiguration) ----------
+  - it: helm-chart.md §Werte - default plain env values
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_HOST
+            value: "0.0.0.0"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_PORT
+            value: "3000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_LOG_LEVEL
+            value: "info"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_HTTP_BODY_LIMIT_BYTES
+            value: "1048576"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_POOL_MIN
+            value: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_POOL_MAX
+            value: "10"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_CONNECT_TIMEOUT_MS
+            value: "10000"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_DB_IDLE_TIMEOUT_MS
+            value: "30000"
+
+  - it: NODE_ENV is fixed to production
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_ENV
+            value: production
+
+  # --- OTel ENV (helm-chart.md §Tests: OTel-ENV) -------------------------
+  - it: helm-chart.md §OTel-ENV - empty endpoint disables all OTEL_* vars
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_PROTOCOL
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+          any: true
+
+  - it: helm-chart.md §OTel-ENV - non-empty endpoint adds the three documented vars
+    set:
+      backend.otel.endpoint: http://otel-collector:4318
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://otel-collector:4318
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_PROTOCOL
+            value: http/protobuf
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_SERVICE_NAME
+            value: knusperkiste-backend
+
+  # --- extraEnv (helm-chart.md §Tests: extraEnv) -------------------------
+  - it: helm-chart.md §extraEnv - extraEnv entries appear after chart-managed env
+    set:
+      backend.extraEnv:
+        - name: CUSTOM_FOO
+          value: bar
+        - name: KK_LOG_LEVEL # documented to be overridable: last wins
+          value: debug
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CUSTOM_FOO
+            value: bar
+      # The duplicate KK_LOG_LEVEL must appear *after* the chart-managed entry
+      # so that Kubernetes resolves it to the operator override at runtime.
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[-1].name
+          pattern: "^KK_LOG_LEVEL$"
+      - equal:
+          path: spec.template.spec.containers[0].env[-1].value
+          value: debug
+
+  - it: helm-chart.md §extraEnv - valueFrom entries are accepted
+    set:
+      backend.extraEnv:
+        - name: FROM_CONFIG
+          valueFrom:
+            configMapKeyRef:
+              name: my-cm
+              key: foo
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: FROM_CONFIG
+            valueFrom:
+              configMapKeyRef:
+                name: my-cm
+                key: foo
+
+  # --- Resources, image pull policy, image pull secrets ------------------
+  - it: default resources are wired to the spec
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+          value: 50m
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 128Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+          value: 500m
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+
+  - it: imagePullPolicy default is IfNotPresent
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: top-level imagePullSecrets are propagated to the pod spec
+    set:
+      imagePullSecrets:
+        - name: registry-creds
+    asserts:
+      - contains:
+          path: spec.template.spec.imagePullSecrets
+          content:
+            name: registry-creds
+
+  # --- Container port and labels -----------------------------------------
+  - it: container port matches backend.http.port
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 3000
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].name
+          value: http
+
+  - it: container port follows backend.http.port override
+    set:
+      backend.http.port: 4000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 4000
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KK_PORT
+            value: "4000"
+
+  - it: selector labels do not include version label (immutable selector)
+    asserts:
+      - isNull:
+          path: spec.selector.matchLabels["app.kubernetes.io/version"]
+      - isNull:
+          path: spec.selector.matchLabels["helm.sh/chart"]
+
+  - it: pod template carries common labels including version
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: backend
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: knusperkiste
+
+  - it: extra pod labels and annotations are merged
+    set:
+      backend.podLabels:
+        team: kitchen
+      backend.podAnnotations:
+        kk.example.com/note: hello
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels.team
+          value: kitchen
+      - equal:
+          path: spec.template.metadata.annotations["kk.example.com/note"]
+          value: hello
+
+  - it: nodeSelector, tolerations and affinity are propagated when set
+    set:
+      backend.nodeSelector:
+        disktype: ssd
+      backend.tolerations:
+        - key: kk
+          operator: Exists
+      backend.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kk
+                    operator: Exists
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector.disktype
+          value: ssd
+      - contains:
+          path: spec.template.spec.tolerations
+          content:
+            key: kk
+            operator: Exists
+      - isNotNull:
+          path: spec.template.spec.affinity.nodeAffinity

@@ -1,0 +1,34 @@
+suite: notes
+templates:
+  - NOTES.txt
+release:
+  name: kk
+  namespace: knusperkiste
+set:
+  backend.database.existingSecret: kk-db
+tests:
+  - it: NOTES mentions the configured ingress host
+    asserts:
+      - matchRegex:
+          path: raw
+          pattern: "knusperkiste\\.k8s\\.risthaus\\.casa"
+
+  - it: NOTES references the configured existingSecret name
+    set:
+      backend.database.existingSecret: my-db-secret
+    asserts:
+      - matchRegex:
+          path: raw
+          pattern: "\"my-db-secret\""
+
+  - it: NOTES lists the configured secret keys
+    set:
+      backend.database.secretKeys.host: H
+      backend.database.secretKeys.port: P
+      backend.database.secretKeys.name: N
+      backend.database.secretKeys.user: U
+      backend.database.secretKeys.password: PW
+    asserts:
+      - matchRegex:
+          path: raw
+          pattern: "H, P, N, U, PW"

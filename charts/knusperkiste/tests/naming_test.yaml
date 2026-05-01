@@ -1,0 +1,50 @@
+suite: naming
+# Cover the helper branches in _helpers.tpl that are not exercised by the
+# regular default-render tests: nameOverride and fullnameOverride.
+templates:
+  - deployment-backend.yaml
+  - deployment-frontend.yaml
+  - service-backend.yaml
+  - service-frontend.yaml
+  - ingress.yaml
+  - serviceaccount-backend.yaml
+  - serviceaccount-frontend.yaml
+release:
+  name: kk
+  namespace: knusperkiste
+set:
+  backend.database.existingSecret: kk-db
+tests:
+  - it: nameOverride changes the chart-name component of resource names
+    set:
+      nameOverride: rezept
+    documentSelector:
+      path: metadata.name
+      value: kk-rezept-backend
+    template: deployment-backend.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: kk-rezept-backend
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: rezept
+
+  - it: fullnameOverride replaces the full name (truncated to 63 chars per DNS-1123)
+    set:
+      fullnameOverride: knusperkiste-prod
+    template: deployment-backend.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: knusperkiste-prod-backend
+
+  - it: when release name already contains the chart name, no duplicate is added
+    release:
+      name: knusperkiste
+      namespace: knusperkiste
+    template: deployment-backend.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: knusperkiste-backend

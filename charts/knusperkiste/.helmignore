@@ -1,0 +1,17 @@
+# Patterns to ignore when packaging the chart.
+.DS_Store
+.git/
+.gitignore
+.idea/
+.vscode/
+*.tmproj
+*.swp
+*.bak
+*.tgz
+.project
+# Test fixtures must not end up in the packaged chart
+tests/
+# Snapshots produced by helm-unittest
+__snapshot__/
+# CI fixtures (lint-values, render-values, …) must not end up in the package
+ci/
