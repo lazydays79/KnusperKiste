@@ -1,0 +1,6 @@
+# Minimal values fixture for `helm lint` and `helm template` smoke runs.
+# Provides only the schema-required fields; everything else uses defaults.
+# Used by CI and by the documented `Lint` / `Template-Render` commands.
+backend:
+  database:
+    existingSecret: knusperkiste-db

@@ -1,0 +1,20 @@
+{{- /*
+Frontend Service.
+Spec §Networking → Services: ClusterIP, port 80, targetPort = frontend.http.port.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "knusperkiste.componentFullname" (list . "frontend") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "knusperkiste.labels" (list . "frontend") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "knusperkiste.selectorLabels" (list . "frontend") | nindent 4 }}

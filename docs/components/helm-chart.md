@@ -39,10 +39,14 @@ charts/
       service-frontend.yaml
       ingress.yaml
       NOTES.txt
+      serviceaccount-backend.yaml
+      serviceaccount-frontend.yaml
     tests/
       <helm-unittest-Spezifikationen>
     .helmignore
 ```
+
+`NOTES.txt` ist bewusst knapp gehalten und englisch (Operator-Text): sie druckt den konfigurierten Ingress-Host und erinnert daran, dass der DB-Connection-Secret unter dem konfigurierten Namen mit den fünf Default-Keys (oder den über `secretKeys` umbenannten Keys) im Namespace existieren muss.
 
 ## Chart-Metadaten
 
@@ -94,12 +98,12 @@ Das Routing selbst (Pfade, Service-Targets) ist **nicht** über `values` konfigu
 
 | Key | Typ | Default | Beschreibung |
 |---|---|---|---|
-| `replicaCount` | Integer | `1` | **Hart auf 1.** Werte ungleich 1 brechen den Render mit `fail` ab. Begründung: Backend führt Migrations beim Start aus; mehrere Pods, die parallel starten, können Race-Conditions auf der Migration-Tabelle erzeugen. |
+| `replicaCount` | Integer | `1` | **Hart auf 1.** Werte ungleich 1 werden vom `values.schema.json` (`const: 1` an `/backend/replicaCount`) mit klarer Fehlermeldung abgelehnt — `helm install`, `helm upgrade` und `helm template` führen das Schema gleichermaßen aus. Begründung: Backend führt Migrations beim Start aus; mehrere Pods, die parallel starten, können Race-Conditions auf der Migration-Tabelle erzeugen. |
 | `image.repository` | String | `git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend` | |
 | `image.tag` | String | `""` | Bei leerem Wert fällt das Template auf `.Chart.AppVersion` zurück. |
 | `image.digest` | String | `""` | Optional. Wenn gesetzt, wird das Image als `repository@digest` referenziert; `tag` wird ignoriert. |
 | `image.pullPolicy` | String | `IfNotPresent` | |
-| `database.existingSecret` | String | `""` | **Pflicht.** Name eines existierenden `Secret` im selben Namespace, der die DB-Connection-Daten enthält. Das Chart erzeugt diesen Secret nicht. Render bricht mit `fail` ab, wenn leer. |
+| `database.existingSecret` | String | `""` | **Pflicht.** Name eines existierenden `Secret` im selben Namespace, der die DB-Connection-Daten enthält. Das Chart erzeugt diesen Secret nicht. Leerer Wert wird vom `values.schema.json` (`minLength: 1` an `/backend/database/existingSecret`) mit klarer Fehlermeldung abgelehnt. |
 | `database.secretKeys.host` | String | `host` | Key im Secret, unter dem `KK_DB_HOST` zu finden ist. |
 | `database.secretKeys.port` | String | `port` | Key im Secret für `KK_DB_PORT`. |
 | `database.secretKeys.name` | String | `name` | Key im Secret für `KK_DB_NAME`. |
@@ -177,6 +181,24 @@ Beide Images werden vom Woodpecker-Workflow (siehe [woodpecker-workflow.md](wood
 * Frontend: `git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend`
 
 Tag-Strategie ist in [backend.md](backend.md) und [web-frontend.md](web-frontend.md) festgelegt (`<sha>` immer, `<semver>` auf semver-Tags, `latest` nur auf `main`). Das Chart referenziert in Production einen festen Tag — entweder über `Chart.appVersion` (Default) oder über einen explizit gesetzten `image.tag` bzw. `image.digest`. `latest` ist explizit nicht für Production gedacht.
+
+## Labels und Selectors
+
+Das Chart folgt der Helm-/Kubernetes-Standard-Labelkonvention. Auf jedem Resource liegen die Common-Labels:
+
+| Label | Wert |
+|---|---|
+| `helm.sh/chart` | `<chart-name>-<chart-version>` |
+| `app.kubernetes.io/name` | `knusperkiste` (über `nameOverride` änderbar) |
+| `app.kubernetes.io/instance` | `<release-name>` |
+| `app.kubernetes.io/component` | `backend` oder `frontend` (für den Ingress: `ingress`) |
+| `app.kubernetes.io/version` | `.Chart.AppVersion` |
+| `app.kubernetes.io/managed-by` | `Helm` |
+| `app.kubernetes.io/part-of` | `knusperkiste` |
+
+`Deployment.spec.selector.matchLabels` und der Service-Selector verwenden ausschließlich die **drei stabilen** Labels `name`, `instance`, `component`. `version` und `chart` bleiben **außerhalb** des Selectors, weil Selectors in Deployments unveränderbar sind und ein neues Release sonst die alte ReplicaSet nicht mehr findet.
+
+`backend.podLabels` / `frontend.podLabels` werden zusätzlich auf das Pod-Template gemerged.
 
 ## Networking
 
@@ -288,7 +310,13 @@ Beide Pods laufen mit strengen Default-Constraints:
   * Frontend: UID/GID `101` (`nginx`-User aus `nginx:alpine`). Das Frontend-Image ist so gebaut, dass nginx **vollständig** als non-root läuft (siehe [web-frontend.md](web-frontend.md), Sektion „Container-Image").
 * **Volumes (Frontend):** `emptyDir`-Mounts auf `/var/cache/nginx` und `/var/run` sind notwendig, weil `readOnlyRootFilesystem: true` gilt; nginx schreibt dort temporäre Dateien und seine PID. Backend benötigt keinen Schreibzugriff zur Laufzeit und bekommt keine zusätzlichen Volumes.
 
-Die Defaults sind konsistent mit dem Pod-Security-Standard `restricted` und über `values` im Bedarfsfall lockerbar (`values.{backend,frontend}.podSecurityContext`, `…containerSecurityContext`).
+Die Defaults sind konsistent mit dem Pod-Security-Standard `restricted` und über `values` im Bedarfsfall lockerbar (`values.{backend,frontend}.podSecurityContext`, `…containerSecurityContext`). Beide Felder sind als Maps spezifiziert und werden per **Deep-Merge** (`mergeOverwrite` über eine `deepCopy` des Defaults) auf die Chart-Defaults gelegt — der Operator kann damit einzelne Felder überschreiben (z. B. nur `runAsUser`), ohne den Rest neu deklarieren zu müssen.
+
+### ServiceAccounts
+
+Jede Komponente bekommt einen eigenen `ServiceAccount`. Default `serviceAccount.create: true`, `name: ""`. Das Chart leitet den Namen aus dem Release ab (`<release>-knusperkiste-{backend,frontend}`); der Operator kann ihn über `serviceAccount.name` überschreiben oder mit `serviceAccount.create: false` einen vorhandenen SA referenzieren.
+
+Beide Pods setzen `automountServiceAccountToken: false` — weder Backend noch Frontend reden mit der Kubernetes-API, das API-Token im Pod ist überflüssig und unnötiger Angriffsvektor. Das Token-Mount-`false` sitzt am Pod (verbindlich) und zusätzlich am SA-Objekt (defense in depth).
 
 ## Update-Strategien
 
@@ -343,12 +371,14 @@ Das Chart enthält **keine** `helm test`-Hooks. Cluster-seitige End-to-End-Tests
 
 ## Befehle
 
+Für Lint und Template-Render wird die Fixture `charts/knusperkiste/ci/lint-values.yaml` gebraucht — sie liefert genau den Pflicht-Wert `backend.database.existingSecret`, alles andere nutzt Defaults. Sie ist über `.helmignore` aus dem gepackten Chart ausgeschlossen.
+
 | Aufgabe | Befehl |
 |---|---|
-| Lint | `helm lint charts/knusperkiste` |
+| Lint | `helm lint charts/knusperkiste -f charts/knusperkiste/ci/lint-values.yaml` |
 | Unit-Tests | `helm unittest charts/knusperkiste` |
-| Template-Render | `helm template knusperkiste charts/knusperkiste` |
-| Schema-Validation | `helm template knusperkiste charts/knusperkiste \| kubeconform -strict -kubernetes-version 1.27.0` |
+| Template-Render | `helm template knusperkiste charts/knusperkiste -f charts/knusperkiste/ci/lint-values.yaml` |
+| Schema-Validation | `helm template knusperkiste charts/knusperkiste -f charts/knusperkiste/ci/lint-values.yaml \| kubeconform -strict -kubernetes-version 1.27.0` |
 | Package | `helm package charts/knusperkiste` |
 | Publish | siehe [woodpecker-workflow.md](woodpecker-workflow.md) |
 
@@ -362,7 +392,6 @@ Diese Datei ist normativ. Die globalen Regeln aus [../../AGENTS.md](../../AGENTS
 
 ## Offene Fragen
 
-* **PodSecurityContext-Override-Granularität.** Aktuell ist nur ein grobes `podSecurityContext`/`containerSecurityContext`-Override pro Komponente vorgesehen. Falls sich im Betrieb zeigt, dass einzelne Felder feiner überschreibbar sein sollen (z. B. `runAsUser` separat), wird hier nachgetragen.
 * **Ressourcen-Defaults.** Die Werte sind Startwerte. Wenn der Heim-Cluster im Betrieb andere Werte sinnvoller erscheinen lässt, sind die finalen Werte hier nachzutragen.
 * **Probe-Timing-Defaults.** Wie oben — Startwerte; Anpassungen werden hier nachgezogen.
 * **Smoke-Deploy im CI.** Ob der Woodpecker-Workflow einen kind-basierten Smoke-Deploy nach dem Chart-Build laufen lässt, wird im Workflow-Doc entschieden — diese Entscheidung beeinflusst den Test-Stack hier.

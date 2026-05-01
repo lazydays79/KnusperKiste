@@ -1,0 +1,176 @@
+# Default values for the Knusperkiste chart.
+# Mirrors docs/components/helm-chart.md. Every key is documented there;
+# this file is the single source of runtime defaults.
+
+# -- Image pull secrets, applied to both component pods.
+# Default empty: the Forgejo registry currently allows anonymous pull.
+imagePullSecrets: []
+# -- Override the chart name component of resource names.
+nameOverride: ""
+# -- Override the full name component of resource names.
+fullnameOverride: ""
+
+ingress:
+  # -- Hostname under which the application is reachable.
+  host: knusperkiste.k8s.risthaus.casa
+  # -- Optional ingressClassName. Empty means: rely on the cluster default
+  # ingress controller (no explicit ingressClassName field is rendered).
+  className: ""
+  # -- Extra annotations on the Ingress object.
+  annotations: {}
+
+backend:
+  # -- HARD CONSTRAINT: must equal 1. Values != 1 fail rendering with a
+  # clear message because the backend runs database migrations on startup;
+  # multiple pods starting in parallel would race on __drizzle_migrations.
+  replicaCount: 1
+
+  image:
+    repository: git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend
+    # -- Empty falls back to .Chart.AppVersion at render time.
+    tag: ""
+    # -- Optional image digest. When non-empty it wins over tag and the
+    # reference is rendered as "repository@digest".
+    digest: ""
+    pullPolicy: IfNotPresent
+
+  database:
+    # -- REQUIRED. Name of a pre-existing Secret in the release namespace
+    # that carries the database connection data. Empty fails rendering.
+    existingSecret: ""
+    # -- Mapping of secret keys to backend env variables. Defaults match
+    # the documented contract; rename here if the existing secret uses
+    # different keys.
+    secretKeys:
+      host: host
+      port: port
+      name: name
+      user: user
+      password: password
+
+  http:
+    # -- Container port. Also exposed as KK_PORT.
+    port: 3000
+    # -- Bind address. Exposed as KK_HOST.
+    host: "0.0.0.0"
+    # -- Maximum HTTP request body size in bytes. KK_HTTP_BODY_LIMIT_BYTES.
+    bodyLimitBytes: 1048576
+
+  logging:
+    # -- KK_LOG_LEVEL. One of trace, debug, info, warn, error, fatal.
+    level: info
+
+  pool:
+    min: 1
+    max: 10
+    connectTimeoutMs: 10000
+    idleTimeoutMs: 30000
+
+  otel:
+    # -- OTLP endpoint. Empty disables OpenTelemetry export entirely:
+    # the OTEL_* env vars are NOT injected when this is empty.
+    endpoint: ""
+    # -- OTEL_EXPORTER_OTLP_PROTOCOL. Only rendered if endpoint is set.
+    protocol: http/protobuf
+    # -- OTEL_SERVICE_NAME. Only rendered if endpoint is set.
+    serviceName: knusperkiste-backend
+
+  # -- Additional environment variables in the standard Kubernetes env
+  # format. Appended after chart-managed entries; entries with the same
+  # name win, so this can override chart defaults.
+  extraEnv: []
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  probes:
+    liveness:
+      periodSeconds: 10
+      timeoutSeconds: 2
+      failureThreshold: 3
+    readiness:
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 3
+    startup:
+      periodSeconds: 5
+      timeoutSeconds: 2
+      failureThreshold: 60
+
+  # -- Pod-level security context. Deep-merged into chart defaults
+  # (runAsNonRoot, seccompProfile). Operator can override individual fields.
+  podSecurityContext: {}
+  # -- Container-level security context. Deep-merged into chart defaults
+  # (allowPrivilegeEscalation, readOnlyRootFilesystem, capabilities.drop).
+  containerSecurityContext: {}
+
+  serviceAccount:
+    # -- If true, the chart creates a dedicated ServiceAccount for the
+    # component. The pod token is not auto-mounted (the backend does not
+    # talk to the Kubernetes API).
+    create: true
+    # -- Override the ServiceAccount name. Empty derives the name from
+    # the release.
+    name: ""
+    # -- Annotations on the ServiceAccount object.
+    annotations: {}
+
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+frontend:
+  replicaCount: 1
+
+  image:
+    repository: git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+
+  http:
+    # -- Container port nginx listens on.
+    port: 8080
+
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+  probes:
+    liveness:
+      periodSeconds: 10
+      timeoutSeconds: 1
+      failureThreshold: 3
+    readiness:
+      periodSeconds: 10
+      timeoutSeconds: 1
+      failureThreshold: 3
+    startup:
+      periodSeconds: 2
+      timeoutSeconds: 1
+      failureThreshold: 10
+
+  podSecurityContext: {}
+  containerSecurityContext: {}
+
+  serviceAccount:
+    create: true
+    name: ""
+    annotations: {}
+
+  podAnnotations: {}
+  podLabels: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

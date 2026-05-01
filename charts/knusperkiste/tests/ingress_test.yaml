@@ -1,0 +1,86 @@
+suite: ingress
+templates:
+  - ingress.yaml
+release:
+  name: kk
+  namespace: knusperkiste
+set:
+  backend.database.existingSecret: kk-db
+tests:
+  # --- helm-chart.md §Tests: Ingress-Routing ------------------------------
+  - it: helm-chart.md §Ingress-Routing - exactly one host with two paths in the documented order
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: apiVersion
+          value: networking.k8s.io/v1
+      - equal:
+          path: spec.rules[0].host
+          value: knusperkiste.k8s.risthaus.casa
+      # Backend rule must be first so /api/... always matches before the
+      # frontend catch-all under /.
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: /api
+      - equal:
+          path: spec.rules[0].http.paths[0].pathType
+          value: Prefix
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: kk-knusperkiste-backend
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.number
+          value: 80
+      - equal:
+          path: spec.rules[0].http.paths[1].path
+          value: /
+      - equal:
+          path: spec.rules[0].http.paths[1].pathType
+          value: Prefix
+      - equal:
+          path: spec.rules[0].http.paths[1].backend.service.name
+          value: kk-knusperkiste-frontend
+      - equal:
+          path: spec.rules[0].http.paths[1].backend.service.port.number
+          value: 80
+
+  - it: helm-chart.md §Ingress-Routing - host follows ingress.host override
+    set:
+      ingress.host: my.example.com
+    asserts:
+      - equal:
+          path: spec.rules[0].host
+          value: my.example.com
+
+  - it: helm-chart.md §Cluster-Voraussetzungen - no tls block by default
+    asserts:
+      - isNull:
+          path: spec.tls
+
+  - it: helm-chart.md §Werte/ingress - ingressClassName is omitted when className is empty
+    asserts:
+      - isNull:
+          path: spec.ingressClassName
+
+  - it: helm-chart.md §Werte/ingress - ingressClassName is rendered when className is set
+    set:
+      ingress.className: nginx
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+
+  - it: helm-chart.md §Werte/ingress - annotations default empty
+    asserts:
+      - isNull:
+          path: metadata.annotations
+
+  - it: helm-chart.md §Werte/ingress - annotations are propagated when set
+    set:
+      ingress.annotations:
+        cert-manager.io/cluster-issuer: letsencrypt
+    asserts:
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt

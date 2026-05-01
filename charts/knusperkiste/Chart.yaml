@@ -1,0 +1,21 @@
+apiVersion: v2
+name: knusperkiste
+description: Knusperkiste — Rezeptverwaltung für AirFryer
+type: application
+# Chart.version tracks the chart itself (templates and values schema).
+# Maintained manually. Pure chart-only changes bump this without touching appVersion.
+version: 0.1.0
+# Chart.appVersion tracks the application version (backend and frontend image tag).
+# Written by the Woodpecker workflow:
+#   - on a semver git tag: workflow sets appVersion (and version) to that tag
+#   - on pushes to main: workflow sets appVersion = <sha>, version stays unchanged
+appVersion: 0.1.0
+kubeVersion: ">=1.27.0-0"
+keywords:
+  - recipes
+  - airfryer
+sources:
+  - https://git.k8s.risthaus.casa/risthauscasa/knusperkiste
+maintainers:
+  - name: risthauscasa
+    url: https://git.k8s.risthaus.casa/risthauscasa/knusperkiste

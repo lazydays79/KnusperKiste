@@ -1,0 +1,63 @@
+suite: services
+release:
+  name: kk
+  namespace: knusperkiste
+set:
+  backend.database.existingSecret: kk-db
+tests:
+  # --- helm-chart.md §Tests: Service-Typ und -Ports -----------------------
+  - it: helm-chart.md §Networking - backend service is ClusterIP on port 80
+    template: service-backend.yaml
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 80
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+      - equal:
+          path: spec.ports[0].protocol
+          value: TCP
+
+  - it: helm-chart.md §Networking - backend service selector matches deployment selector
+    template: service-backend.yaml
+    asserts:
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: backend
+      - equal:
+          path: spec.selector["app.kubernetes.io/name"]
+          value: knusperkiste
+      - equal:
+          path: spec.selector["app.kubernetes.io/instance"]
+          value: kk
+
+  - it: helm-chart.md §Networking - frontend service is ClusterIP on port 80
+    template: service-frontend.yaml
+    asserts:
+      - isKind:
+          of: Service
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0].port
+          value: 80
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+
+  - it: helm-chart.md §Networking - frontend service selector matches deployment selector
+    template: service-frontend.yaml
+    asserts:
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: frontend
+      - equal:
+          path: spec.selector["app.kubernetes.io/name"]
+          value: knusperkiste
