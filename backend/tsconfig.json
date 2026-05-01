@@ -1,0 +1,28 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    /* `target` is intentionally one version behind `lib`: drizzle-kit
+       still ships an esbuild that does not recognise `es2023` as a
+       --target value (drizzle-team/drizzle-orm#3118). Node 22 supports
+       all the ES2023 syntax we use anyway, so this is a no-op for the
+       runtime — only the TS down-emit changes. */
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": false,
+    "noEmit": true,
+    "sourceMap": true,
+    "declaration": false
+  },
+  "include": ["src/**/*", "test/**/*", "drizzle.config.ts", "vitest.config.ts", "eslint.config.js"],
+  "exclude": ["node_modules", "dist", "coverage"]
+}

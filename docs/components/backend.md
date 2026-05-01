@@ -444,9 +444,9 @@ Diese Datei ist normativ. Die globalen Regeln aus [../../AGENTS.md](../../AGENTS
 
 Die folgenden Punkte sind bewusst noch nicht entschieden. Agents dürfen sie **nicht** stillschweigend in Code festklopfen; sie sind beim Nutzer zu klären, bevor implementiert wird, und das Ergebnis ist in dieser Datei zu dokumentieren.
 
-* **Connection-Pool-Defaults im laufenden Betrieb.** Die in „Konfiguration & Secrets" aufgeführten Defaults (Min 1 / Max 10 / Connect 10 s / Idle 30 s) gelten als Startwerte. Falls sich im Betrieb zeigt, dass sie nicht passen, sind die finalen Werte hier nachzutragen.
+* **Connection-Pool-Defaults im laufenden Betrieb.** Bestätigt: Min 1 / Max 10 / Connect 10 s / Idle 30 s sind die produktiven Defaults (siehe „Konfiguration & Secrets"). Falls sich im Betrieb zeigt, dass sie nicht passen, sind die neuen Werte hier nachzutragen.
 * **Rate-Limiting / Body-Inspection.** Aktuell nur Body-Size-Limit (1 MiB). Ob Rate-Limiting im Heimnetz nötig ist, ist offen.
 * **CORS.** Frontend und Backend werden voraussichtlich unter derselben Origin ausgeliefert (Ingress vor beiden). Ob eine CORS-Konfiguration nötig wird, hängt vom Frontend-Setup ab — siehe [web-frontend.md](web-frontend.md).
 * **Manuelle OTel-Spans.** Welche fachlichen Operationen zusätzlich zu Auto-Instrumentation eigene Spans erhalten, wird beim Implementieren entschieden und hier ergänzt.
-* **Statisches Frontend-Hosting.** Es ist nicht festgelegt, ob das Backend auch das gebauete Frontend ausliefert oder ob das ein eigener Container/Pfad im Helm Chart ist. Default-Annahme bis zur Klärung: **separater Frontend-Container**.
+* **Statisches Frontend-Hosting.** Bestätigt: das Frontend wird in einem **separaten nginx-Container** ausgeliefert (siehe [web-frontend.md](web-frontend.md), Sektion „Container-Image" und [helm-chart.md](helm-chart.md), Sektion „Ingress-Routing"). Das Backend liefert keine statischen Frontend-Assets aus.
 * **Bilder/Uploads.** Nicht im Scope der ersten Iteration (siehe Entscheidung beim Stack-Setup). Kommt das Feature, fallen Folgeentscheidungen an: Speicherort, Multipart-Handling, Größenlimit, Image-Verarbeitung. Diese Sektion hier ist dann zu aktualisieren.
