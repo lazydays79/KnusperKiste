@@ -10,13 +10,39 @@ Das Backend verwaltet die Rezepte für die Heißluftfritteuse.
 
 ## Technologie-Stack
 
-* Sprache / Laufzeitumgebung: NodeJS
-* Framework: _TODO_
-* Build-Tool: _TODO_
-* Testrunner: _TODO_
-* Coverage-Tool: _TODO_
-* Linter / Formatter: _TODO_
-* Typecheck: _TODO_
+* Sprache: **TypeScript 5.x** mit `strict: true`
+* Laufzeitumgebung: **Node.js 22 LTS**
+* Paketmanager: **pnpm** (Lockfile `pnpm-lock.yaml` ist im Repo zu committen)
+* Web-Framework: **Fastify 5**
+* Validation / Schema: **TypeBox** (gemeinsame Quelle für JSON-Schema und TS-Typen, in Fastify als Schema registriert)
+* DB-Treiber / Query-Builder: **Drizzle ORM** mit `mysql2`
+* Migrations: **drizzle-kit**, versionierte Migrations werden beim Container-Start angewendet (siehe Sektion „Migrations")
+* Logging: **Pino** (Fastify-Default, JSON-strukturiert)
+* OpenTelemetry: **`@opentelemetry/auto-instrumentations-node`** mit OTLP-Exporter
+* ENV-Validation: **`env-schema`** (TypeBox-kompatibel), Backend scheitert beim Start bei Fehlkonfiguration
+* Build-Tool: **`tsc`** (`tsc -p tsconfig.build.json`, kein Bundler)
+* Testrunner: **Vitest**
+* Coverage-Tool: **`@vitest/coverage-v8`**, Schwelle ≥95 % Line und Branch wird in `vitest.config.ts` als `coverage.thresholds` hart erzwungen — `vitest run --coverage` schlägt sonst fehl
+* Integrationstests: Fastify `app.inject()` für HTTP-Layer, **Testcontainers** (`@testcontainers/mariadb`) für eine echte MariaDB im CI
+* Linter: **ESLint 9** (Flat Config) mit `@typescript-eslint`
+* Formatter: **Prettier**
+* Typecheck: **`tsc --noEmit`** (separater CI-Schritt)
+
+## Befehle
+
+| Aufgabe | Befehl |
+|---|---|
+| Install | `pnpm install --frozen-lockfile` |
+| Build | `pnpm run build` |
+| Test | `pnpm test` |
+| Test mit Coverage | `pnpm test:coverage` |
+| Lint | `pnpm lint` |
+| Typecheck | `pnpm typecheck` |
+| Lokaler Start (Watch) | `pnpm dev` |
+| Migration generieren | `pnpm db:generate` |
+| Migration anwenden | `pnpm db:migrate` |
+
+Die konkreten npm-Skripte werden beim Anlegen der Komponente in `backend/package.json` definiert und müssen mit dieser Tabelle übereinstimmen.
 
 ## Pfad im Repo
 
