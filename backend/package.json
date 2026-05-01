@@ -14,7 +14,7 @@
     "dev": "tsx watch src/server.ts",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --project unit --project integration --coverage",
     "test:watch": "vitest",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

@@ -16,7 +16,7 @@ import type { Config } from 'drizzle-kit';
  * variables and is loaded via `src/config/env.ts` at runtime.
  */
 export default {
-  schema: './src/db/schema/index.ts',
+  schema: './src/db/schema/recipes.ts',
   out: './drizzle',
   dialect: 'mysql',
   dbCredentials: {
