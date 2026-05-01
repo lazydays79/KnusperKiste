@@ -4,17 +4,13 @@ Diese Datei beschreibt das Backend von Knusperkiste. Sie ist normativ — Agents
 müssen sich an die hier dokumentierten Festlegungen halten und diese Datei beim
 Treffen neuer Entscheidungen aktualisieren.
 
-> Status: noch nicht implementiert. Die folgenden Sektionen sind Platzhalter
-> und werden vom Nutzer gefüllt bzw. vom umsetzenden Agent nach Rückfrage
-> ergänzt.
-
 ## Zweck und Verantwortlichkeiten
 
-_TODO: Was tut das Backend? Welche Domänen-Konzepte verantwortet es?_
+Das Backend verwaltet die Rezepte für die Heißluftfritteuse. 
 
 ## Technologie-Stack
 
-* Sprache / Laufzeitumgebung: _TODO_
+* Sprache / Laufzeitumgebung: NodeJS
 * Framework: _TODO_
 * Build-Tool: _TODO_
 * Testrunner: _TODO_
@@ -24,35 +20,55 @@ _TODO: Was tut das Backend? Welche Domänen-Konzepte verantwortet es?_
 
 ## Pfad im Repo
 
-_TODO: z. B. `backend/`_
-
-## Befehle
-
-_Pflichtfelder, sobald die Komponente angelegt wird:_
-
-* Install: _TODO_
-* Build: _TODO_
-* Test: _TODO_
-* Test mit Coverage: _TODO_
-* Lint: _TODO_
-* Typecheck: _TODO_
-* Lokaler Start: _TODO_
+Der Code für das Backend liegt im Repository im Verzeichnis `backend/`. 
 
 ## Persistenz
 
-_TODO: Datenbank? Dateisystem? Schema-Migrations-Tool?_
+Die Rezepte werden in einer MariaDB gespeichert. Zugangsdaten wie Username, Passwort, Server, Datenbankname oder Connectionstrings werden über Umgebungsvariablen zur Verfügung gestellt.
+
+### Entity Beschreibung
+
+Ein Rezept besteht aus folgenden Teilen:
+
+1. id (Primärschlüssel, auto increment)
+2. Last Changed (Zeitstempel mit dem Zeitpunkt, wann das Entity angelegt oder zuletzt bearbeitet wurde)
+3. Rezeptname (Text mit einer Länge zwischen 0 und 200 Zeichen)
+4. Programm (Enum mit den möglichen Werten AIRFRY, ROAST, BAKE, GRILL, REHEAT, DRY oder PROOF)
+5. Fach (Enum mit den möglichen Werten OBEN, UNTEN oder EGAL)
+6. Temperatur in ° Celsius (Maximal dreistelliger, positiver Integer im Wertebereich 30-250)
+7. Dauer in Minuten (Maximal dreistelliger, positiver Integer im Wertebereich 5-60)
+8. Zusätzliche Angaben (Text mit einer Länge von bis zu 4096 Zeichen)
+
+Alle Felder außer "Zusätzliche Angaben" sind Pflichtfelder.
+
+### Migrations
+
+Das Backend prüft beim Start, ob die Tabellen in der Datenbank vorhanden sind und legt sie an, falls sie fehlen.
+
+### Verhalten bei Nichterreichbarkeit der Datenbank
+
+Sollte die Datenbank beim Start oder im laufenden Betrieb nicht verfügbar sein, so darf die Backend Applikation nicht crashen, sondern soll in einer Rertry Loop eine Minute warten und testen, ob die Datenbank wieder verfügbar ist.
 
 ## API
 
-_TODO: Stil (REST/GraphQL/tRPC), Versionierung, Auth, Fehler-Payload-Format
-(insb. Sprache von `code` vs. `message`)._
+Die API soll als REST Schnittstelle angelegt werden, über den JSON Entities ausgetauscht werden.
+
+* Die Versionierung ist Teil des Pfads.
+* Es werden CRUD Operationen angeboten
+* Es gibt Operationen für Suche inklusive Pagination und Filtern
 
 ## Konfiguration & Secrets
 
-_TODO: ENV-Variablen, `.env.example`, Umgang mit Secrets in Woodpecker._
+Die Konfiguration erfolgt komplett über Environment Variablen, die später über das Helm Chart gesetzt werden.
 
-## Offene Fragen
+## Sicherheit & Auth
 
-_TODO: Liste der bewusst noch nicht entschiedenen Punkte. Agents dürfen diese
-nicht eigenmächtig entscheiden — siehe Regel „nachfragen, nicht raten" in
-[../../AGENTS.md](../../AGENTS.md)._
+Die Applikation wird komplett zu Hause im privaten Netzwerk betrieben und ist nicht über das Internet erreichbar. Eine Userverwaltung und Authentifizierung ist nicht nötig.
+
+## Logging
+
+In Logs dürfen keine Secrets stehen. Ansonsten soll jeder Zugriff geloggt werden, der Payload aber nur im Fehlerfall.
+
+## Observability
+
+Metriken, Logs und Traces sollen über OpenTelemetry verfügbar sein.
