@@ -19,14 +19,14 @@ Diese Regeln gelten ohne Ausnahme:
 
 ## Architektur (geplant)
 
-Knusperkiste besteht aus mehreren Komponenten. Stand jetzt sind sie noch **nicht implementiert** — das Repo ist im Greenfield-Zustand:
+Knusperkiste besteht aus mehreren Komponenten. Stand jetzt sind sie noch **nicht implementiert** — das Repo ist im Greenfield-Zustand. Jede Komponente hat ein eigenes, normatives Dokument unter `docs/components/`:
 
-* **Backend** — Node.js. Details noch nicht festgelegt.
-* **Web Frontend** — Details noch nicht festgelegt.
-* **Helm Chart** — für Deployment. Details noch nicht festgelegt.
-* **Woodpecker Workflow** — erzeugt und veröffentlicht Container Images in einer Forgejo Container Registry sowie das Helm Chart in einer Forgejo Package Registry.
+* **Backend** — Node.js. Details: [docs/components/backend.md](docs/components/backend.md).
+* **Web Frontend** — Details: [docs/components/web-frontend.md](docs/components/web-frontend.md).
+* **Helm Chart** — für Deployment. Details: [docs/components/helm-chart.md](docs/components/helm-chart.md).
+* **Woodpecker Workflow** — erzeugt und veröffentlicht Container Images in einer Forgejo Container Registry sowie das Helm Chart in einer Forgejo Package Registry. Details: [docs/components/woodpecker-workflow.md](docs/components/woodpecker-workflow.md).
 
-Wenn ein Agent eine dieser Komponenten anlegt: **bitte die jeweilige Sektion in dieser Datei mit den getroffenen Entscheidungen aktualisieren** (Sprache/Framework, Build-Tool, Testrunner, Coverage-Tool, exakte Befehle für `install / build / test / lint / typecheck`, Pfad zur Komponente). Nachfolgende Agents werden sich auf diese Datei verlassen.
+Wenn ein Agent eine dieser Komponenten anlegt oder verändert: **bitte das jeweilige Dokument unter `docs/components/` mit den getroffenen Entscheidungen aktualisieren** (Sprache/Framework, Build-Tool, Testrunner, Coverage-Tool, exakte Befehle für `install / build / test / lint / typecheck`, Pfad zur Komponente). Nachfolgende Agents werden sich auf diese Dateien verlassen.
 
 ## Repo-Status
 
