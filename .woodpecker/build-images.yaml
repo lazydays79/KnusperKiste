@@ -1,0 +1,247 @@
+# Build, scan, push and SBOM-attach the backend and frontend container images.
+#
+# Triggers:
+#   - push on main:        builds and pushes <sha7>,latest
+#   - tag (v*.*.*):        builds and pushes <semver>,<sha7>
+#   - pull_request:        builds image to verify Dockerfile, but DOES NOT push
+#                          (registry secrets are not provided to PRs from forks
+#                           by woodpecker; the explicit when-filter on the push
+#                           step makes the same guarantee for non-fork PRs).
+#
+# Image registry: git.k8s.risthaus.casa/risthauscasa/knusperkiste-{backend,frontend}
+# (see docs/components/{backend,web-frontend}.md, Sektion 'Image-Tags').
+#
+# Image authentication: secret FORGEJO_PACKAGE_REGISTRY_TOKEN (single token,
+# used both for container registry pushes and helm chart pushes — see
+# docs/components/woodpecker-workflow.md).
+#
+# Tag computation: scripts/ci/compute-image-tags.sh (Bats-tested).
+# Trivy: non-blocking severity HIGH,CRITICAL scan, output as artifact.
+# SBOM: syft + cosign attach (only when push succeeded).
+
+when:
+  - event: [push, tag, pull_request, manual]
+
+depends_on:
+  - lint
+  - openapi-check
+
+variables:
+  - &registry git.k8s.risthaus.casa
+  - &backend_repo git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend
+  - &frontend_repo git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend
+
+steps:
+  # ---------------------------------------------------------------------
+  # Compute the comma-separated tag list and PUSH=true|false flag once
+  # for both images. Persist into the workspace as .ci/image-tags.env so
+  # downstream steps can source it.
+  # ---------------------------------------------------------------------
+  compute-tags:
+    image: alpine:3.20
+    commands:
+      - apk add --no-cache bash
+      - mkdir -p .ci
+      - >
+        bash scripts/ci/compute-image-tags.sh
+        --event "$CI_PIPELINE_EVENT"
+        --tag "${CI_COMMIT_TAG:-}"
+        --branch "${CI_COMMIT_BRANCH:-}"
+        --sha "$CI_COMMIT_SHA"
+        > .ci/tags.csv 2> .ci/push.env
+      # Emit a tiny env file other steps source. Format:
+      #   IMAGE_TAGS=<csv>
+      #   PUSH=<true|false>
+      - echo "IMAGE_TAGS=$(cat .ci/tags.csv)" > .ci/image-tags.env
+      - cat .ci/push.env >> .ci/image-tags.env
+      - cat .ci/image-tags.env
+    depends_on: []
+
+  # ---------------------------------------------------------------------
+  # Backend image: build (and push when allowed) using docker-buildx plugin.
+  # ---------------------------------------------------------------------
+  build-backend:
+    image: woodpeckerci/plugin-docker-buildx:5.2.0
+    settings:
+      registry: *registry
+      repo: *backend_repo
+      dockerfile: backend/Dockerfile
+      context: backend
+      platforms: linux/amd64
+      tags_file: .ci/tags.csv
+      # Push gated by the per-event 'when' block below; PRs and non-main
+      # pushes use the build-only sibling step (no registry login).
+      # Username is the Forgejo repo owner (public, not a secret); the
+      # token is the single shared FORGEJO_PACKAGE_REGISTRY_TOKEN.
+      username: ${CI_REPO_OWNER}
+      password:
+        from_secret: FORGEJO_PACKAGE_REGISTRY_TOKEN
+    when:
+      # Push only on main or on semver tag. PRs and other branches use the
+      # build-only fallback step below.
+      - event: push
+        branch: main
+      - event: tag
+        ref: refs/tags/v*
+    depends_on: [compute-tags]
+
+  build-backend-no-push:
+    # Build-only verification for PRs and non-main pushes.
+    image: woodpeckerci/plugin-docker-buildx:5.2.0
+    settings:
+      repo: *backend_repo
+      dockerfile: backend/Dockerfile
+      context: backend
+      platforms: linux/amd64
+      tags_file: .ci/tags.csv
+      dry_run: true
+    when:
+      - event: pull_request
+      - event: push
+        branch:
+          exclude: [main]
+    depends_on: [compute-tags]
+
+  # ---------------------------------------------------------------------
+  # Frontend image: same pattern.
+  # ---------------------------------------------------------------------
+  build-frontend:
+    image: woodpeckerci/plugin-docker-buildx:5.2.0
+    settings:
+      registry: *registry
+      repo: *frontend_repo
+      dockerfile: frontend/Dockerfile
+      context: frontend
+      platforms: linux/amd64
+      tags_file: .ci/tags.csv
+      username: ${CI_REPO_OWNER}
+      password:
+        from_secret: FORGEJO_PACKAGE_REGISTRY_TOKEN
+    when:
+      - event: push
+        branch: main
+      - event: tag
+        ref: refs/tags/v*
+    depends_on: [compute-tags]
+
+  build-frontend-no-push:
+    image: woodpeckerci/plugin-docker-buildx:5.2.0
+    settings:
+      repo: *frontend_repo
+      dockerfile: frontend/Dockerfile
+      context: frontend
+      platforms: linux/amd64
+      tags_file: .ci/tags.csv
+      dry_run: true
+    when:
+      - event: pull_request
+      - event: push
+        branch:
+          exclude: [main]
+    depends_on: [compute-tags]
+
+  # ---------------------------------------------------------------------
+  # Trivy scan, NON-BLOCKING reporting only.
+  # Anchor: docs/components/woodpecker-workflow.md, 'Container-Scan'.
+  # Runs only when an image was actually pushed and is therefore pullable.
+  # ---------------------------------------------------------------------
+  trivy-scan-backend:
+    image: aquasec/trivy:0.56.2
+    failure: ignore
+    commands:
+      - mkdir -p artifacts
+      - source .ci/image-tags.env
+      - PRIMARY_TAG=$(echo "$IMAGE_TAGS" | cut -d',' -f1)
+      - >
+        trivy image --severity HIGH,CRITICAL --no-progress
+        --format table --output artifacts/trivy-backend.txt
+        "$CI_BACKEND_REPO:$PRIMARY_TAG" || true
+    environment:
+      CI_BACKEND_REPO: *backend_repo
+    when:
+      - event: push
+        branch: main
+      - event: tag
+        ref: refs/tags/v*
+    depends_on: [build-backend]
+
+  trivy-scan-frontend:
+    image: aquasec/trivy:0.56.2
+    failure: ignore
+    commands:
+      - mkdir -p artifacts
+      - source .ci/image-tags.env
+      - PRIMARY_TAG=$(echo "$IMAGE_TAGS" | cut -d',' -f1)
+      - >
+        trivy image --severity HIGH,CRITICAL --no-progress
+        --format table --output artifacts/trivy-frontend.txt
+        "$CI_FRONTEND_REPO:$PRIMARY_TAG" || true
+    environment:
+      CI_FRONTEND_REPO: *frontend_repo
+    when:
+      - event: push
+        branch: main
+      - event: tag
+        ref: refs/tags/v*
+    depends_on: [build-frontend]
+
+  # ---------------------------------------------------------------------
+  # SBOM generation (syft) + attach to image (cosign attach sbom).
+  # Anchor: docs/components/{backend,web-frontend}.md sektion 'Reproducibility',
+  #         und docs/components/woodpecker-workflow.md ('SBOM').
+  # Only runs after a successful push.
+  # ---------------------------------------------------------------------
+  sbom-backend:
+    image: alpine:3.20
+    commands:
+      - apk add --no-cache bash curl
+      # Install syft + cosign (binary releases pinned).
+      - curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin v1.18.1
+      - curl -sSfL -o /usr/local/bin/cosign https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64
+      - chmod +x /usr/local/bin/cosign
+      - source .ci/image-tags.env
+      - PRIMARY_TAG=$(echo "$IMAGE_TAGS" | cut -d',' -f1)
+      - mkdir -p artifacts
+      - >
+        echo "$FORGEJO_PACKAGE_REGISTRY_TOKEN" |
+        cosign login git.k8s.risthaus.casa
+        --username "$CI_REPO_OWNER" --password-stdin
+      - syft "${CI_BACKEND_REPO}:${PRIMARY_TAG}" -o spdx-json=artifacts/sbom-backend.spdx.json
+      - cosign attach sbom --sbom artifacts/sbom-backend.spdx.json --type spdxjson "${CI_BACKEND_REPO}:${PRIMARY_TAG}"
+    environment:
+      CI_BACKEND_REPO: *backend_repo
+      FORGEJO_PACKAGE_REGISTRY_TOKEN:
+        from_secret: FORGEJO_PACKAGE_REGISTRY_TOKEN
+    when:
+      - event: push
+        branch: main
+      - event: tag
+        ref: refs/tags/v*
+    depends_on: [build-backend]
+
+  sbom-frontend:
+    image: alpine:3.20
+    commands:
+      - apk add --no-cache bash curl
+      - curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin v1.18.1
+      - curl -sSfL -o /usr/local/bin/cosign https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64
+      - chmod +x /usr/local/bin/cosign
+      - source .ci/image-tags.env
+      - PRIMARY_TAG=$(echo "$IMAGE_TAGS" | cut -d',' -f1)
+      - mkdir -p artifacts
+      - >
+        echo "$FORGEJO_PACKAGE_REGISTRY_TOKEN" |
+        cosign login git.k8s.risthaus.casa
+        --username "$CI_REPO_OWNER" --password-stdin
+      - syft "${CI_FRONTEND_REPO}:${PRIMARY_TAG}" -o spdx-json=artifacts/sbom-frontend.spdx.json
+      - cosign attach sbom --sbom artifacts/sbom-frontend.spdx.json --type spdxjson "${CI_FRONTEND_REPO}:${PRIMARY_TAG}"
+    environment:
+      CI_FRONTEND_REPO: *frontend_repo
+      FORGEJO_PACKAGE_REGISTRY_TOKEN:
+        from_secret: FORGEJO_PACKAGE_REGISTRY_TOKEN
+    when:
+      - event: push
+        branch: main
+      - event: tag
+        ref: refs/tags/v*
+    depends_on: [build-frontend]
