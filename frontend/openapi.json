@@ -1,0 +1,1020 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Knusperkiste Backend",
+    "description": "REST-API zur Verwaltung der AirFryer-Rezepte.",
+    "version": "0.1.0"
+  },
+  "components": {
+    "schemas": {}
+  },
+  "paths": {
+    "/recipes": {
+      "get": {
+        "operationId": "listRecipes",
+        "summary": "Rezepte auflisten",
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "pageSize",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": "lastChanged",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "name"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "lastChanged"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "sortBy",
+            "required": false
+          },
+          {
+            "schema": {
+              "default": "desc",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "asc"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "desc"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "order",
+            "required": false
+          },
+          {
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "AIRFRY"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "ROAST"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "BAKE"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "GRILL"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "REHEAT"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "DRY"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "PROOF"
+                  ]
+                }
+              ],
+              "title": "Program"
+            },
+            "in": "query",
+            "name": "program",
+            "required": false,
+            "description": "Garprogramm der Heißluftfritteuse."
+          },
+          {
+            "schema": {
+              "minimum": 5,
+              "maximum": 999,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "durationMin",
+            "required": false
+          },
+          {
+            "schema": {
+              "minimum": 5,
+              "maximum": 999,
+              "type": "integer"
+            },
+            "in": "query",
+            "name": "durationMax",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "items",
+                    "page",
+                    "pageSize",
+                    "total"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "additionalProperties": false,
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "lastChanged",
+                          "name",
+                          "program",
+                          "fach",
+                          "temperatureCelsius",
+                          "durationMinutes",
+                          "additionalNotes"
+                        ],
+                        "properties": {
+                          "id": {
+                            "minimum": 1,
+                            "description": "Eindeutige Backend-ID des Rezepts.",
+                            "type": "integer"
+                          },
+                          "lastChanged": {
+                            "format": "date-time",
+                            "description": "Zeitpunkt der letzten Änderung in UTC, ISO-8601 mit Z-Suffix.",
+                            "type": "string"
+                          },
+                          "name": {
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "type": "string"
+                          },
+                          "program": {
+                            "description": "Garprogramm der Heißluftfritteuse.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "AIRFRY"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "ROAST"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "BAKE"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "GRILL"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "REHEAT"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "DRY"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "PROOF"
+                                ]
+                              }
+                            ]
+                          },
+                          "fach": {
+                            "description": "Position des Garguts im Gerät.",
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "OBEN"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "UNTEN"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "EGAL"
+                                ]
+                              }
+                            ],
+                            "title": "Fach"
+                          },
+                          "temperatureCelsius": {
+                            "minimum": 30,
+                            "maximum": 250,
+                            "type": "integer"
+                          },
+                          "durationMinutes": {
+                            "minimum": 5,
+                            "maximum": 999,
+                            "type": "integer"
+                          },
+                          "additionalNotes": {
+                            "anyOf": [
+                              {
+                                "minLength": 0,
+                                "maxLength": 4096,
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "title": "Recipe"
+                      }
+                    },
+                    "page": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createRecipe",
+        "summary": "Neues Rezept anlegen",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "name",
+                  "program",
+                  "fach",
+                  "temperatureCelsius",
+                  "durationMinutes"
+                ],
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "program": {
+                    "description": "Garprogramm der Heißluftfritteuse.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "AIRFRY"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ROAST"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "BAKE"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "GRILL"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "REHEAT"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "DRY"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "PROOF"
+                        ]
+                      }
+                    ]
+                  },
+                  "fach": {
+                    "description": "Position des Garguts im Gerät.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "OBEN"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "UNTEN"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "EGAL"
+                        ]
+                      }
+                    ]
+                  },
+                  "temperatureCelsius": {
+                    "minimum": 30,
+                    "maximum": 250,
+                    "type": "integer"
+                  },
+                  "durationMinutes": {
+                    "minimum": 5,
+                    "maximum": 999,
+                    "type": "integer"
+                  },
+                  "additionalNotes": {
+                    "anyOf": [
+                      {
+                        "minLength": 0,
+                        "maxLength": 4096,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "lastChanged",
+                    "name",
+                    "program",
+                    "fach",
+                    "temperatureCelsius",
+                    "durationMinutes",
+                    "additionalNotes"
+                  ],
+                  "properties": {
+                    "id": {
+                      "minimum": 1,
+                      "description": "Eindeutige Backend-ID des Rezepts.",
+                      "type": "integer"
+                    },
+                    "lastChanged": {
+                      "format": "date-time",
+                      "description": "Zeitpunkt der letzten Änderung in UTC, ISO-8601 mit Z-Suffix.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "program": {
+                      "description": "Garprogramm der Heißluftfritteuse.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "AIRFRY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ROAST"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BAKE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "GRILL"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "REHEAT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "PROOF"
+                          ]
+                        }
+                      ]
+                    },
+                    "fach": {
+                      "description": "Position des Garguts im Gerät.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "OBEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "UNTEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "EGAL"
+                          ]
+                        }
+                      ]
+                    },
+                    "temperatureCelsius": {
+                      "minimum": 30,
+                      "maximum": 250,
+                      "type": "integer"
+                    },
+                    "durationMinutes": {
+                      "minimum": 5,
+                      "maximum": 999,
+                      "type": "integer"
+                    },
+                    "additionalNotes": {
+                      "anyOf": [
+                        {
+                          "minLength": 0,
+                          "maxLength": 4096,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/recipes/{id}": {
+      "get": {
+        "operationId": "getRecipe",
+        "summary": "Einzelnes Rezept abrufen",
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "lastChanged",
+                    "name",
+                    "program",
+                    "fach",
+                    "temperatureCelsius",
+                    "durationMinutes",
+                    "additionalNotes"
+                  ],
+                  "properties": {
+                    "id": {
+                      "minimum": 1,
+                      "description": "Eindeutige Backend-ID des Rezepts.",
+                      "type": "integer"
+                    },
+                    "lastChanged": {
+                      "format": "date-time",
+                      "description": "Zeitpunkt der letzten Änderung in UTC, ISO-8601 mit Z-Suffix.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "program": {
+                      "description": "Garprogramm der Heißluftfritteuse.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "AIRFRY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ROAST"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BAKE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "GRILL"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "REHEAT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "PROOF"
+                          ]
+                        }
+                      ]
+                    },
+                    "fach": {
+                      "description": "Position des Garguts im Gerät.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "OBEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "UNTEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "EGAL"
+                          ]
+                        }
+                      ]
+                    },
+                    "temperatureCelsius": {
+                      "minimum": 30,
+                      "maximum": 250,
+                      "type": "integer"
+                    },
+                    "durationMinutes": {
+                      "minimum": 5,
+                      "maximum": 999,
+                      "type": "integer"
+                    },
+                    "additionalNotes": {
+                      "anyOf": [
+                        {
+                          "minLength": 0,
+                          "maxLength": 4096,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceRecipe",
+        "summary": "Rezept vollständig ersetzen",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                  "name",
+                  "program",
+                  "fach",
+                  "temperatureCelsius",
+                  "durationMinutes"
+                ],
+                "properties": {
+                  "name": {
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "program": {
+                    "description": "Garprogramm der Heißluftfritteuse.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "AIRFRY"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ROAST"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "BAKE"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "GRILL"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "REHEAT"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "DRY"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "PROOF"
+                        ]
+                      }
+                    ]
+                  },
+                  "fach": {
+                    "description": "Position des Garguts im Gerät.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "OBEN"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "UNTEN"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "EGAL"
+                        ]
+                      }
+                    ]
+                  },
+                  "temperatureCelsius": {
+                    "minimum": 30,
+                    "maximum": 250,
+                    "type": "integer"
+                  },
+                  "durationMinutes": {
+                    "minimum": 5,
+                    "maximum": 999,
+                    "type": "integer"
+                  },
+                  "additionalNotes": {
+                    "anyOf": [
+                      {
+                        "minLength": 0,
+                        "maxLength": 4096,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "required": [
+                    "id",
+                    "lastChanged",
+                    "name",
+                    "program",
+                    "fach",
+                    "temperatureCelsius",
+                    "durationMinutes",
+                    "additionalNotes"
+                  ],
+                  "properties": {
+                    "id": {
+                      "minimum": 1,
+                      "description": "Eindeutige Backend-ID des Rezepts.",
+                      "type": "integer"
+                    },
+                    "lastChanged": {
+                      "format": "date-time",
+                      "description": "Zeitpunkt der letzten Änderung in UTC, ISO-8601 mit Z-Suffix.",
+                      "type": "string"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "program": {
+                      "description": "Garprogramm der Heißluftfritteuse.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "AIRFRY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "ROAST"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "BAKE"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "GRILL"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "REHEAT"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "DRY"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "PROOF"
+                          ]
+                        }
+                      ]
+                    },
+                    "fach": {
+                      "description": "Position des Garguts im Gerät.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "OBEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "UNTEN"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "EGAL"
+                          ]
+                        }
+                      ]
+                    },
+                    "temperatureCelsius": {
+                      "minimum": 30,
+                      "maximum": 250,
+                      "type": "integer"
+                    },
+                    "durationMinutes": {
+                      "minimum": 5,
+                      "maximum": 999,
+                      "type": "integer"
+                    },
+                    "additionalNotes": {
+                      "anyOf": [
+                        {
+                          "minLength": 0,
+                          "maxLength": 4096,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteRecipe",
+        "summary": "Rezept löschen",
+        "parameters": [
+          {
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Rezept wurde gelöscht."
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/api/v1"
+    }
+  ]
+}

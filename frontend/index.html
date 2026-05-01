@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#FAF6F0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1C1612" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/favicon-180.png" />
+    <title>Knusperkiste</title>
+    <script>
+      // web-frontend.md §Dark-Mode-Verhalten: synchronous bootstrap to prevent FOUC.
+      (function () {
+        try {
+          var saved = localStorage.getItem('kk-theme');
+          var mode = saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system';
+          var resolved;
+          if (mode === 'system') {
+            var mql =
+              typeof window.matchMedia === 'function'
+                ? window.matchMedia('(prefers-color-scheme: dark)')
+                : null;
+            resolved = mql && mql.matches ? 'dark' : 'light';
+          } else {
+            resolved = mode;
+          }
+          if (resolved === 'dark') {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {
+          /* noop: storage may be unavailable */
+        }
+      })();
+    </script>
+  </head>
+  <body class="bg-surface-base text-text-primary">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
