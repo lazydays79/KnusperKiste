@@ -230,7 +230,56 @@ Beide Endpunkte sind in jeder Umgebung erreichbar (Heimnetz-Betrieb, keine Auth)
 
 ## Konfiguration & Secrets
 
-Die Konfiguration erfolgt komplett über Environment Variablen, die später über das Helm Chart gesetzt werden.
+Die Konfiguration erfolgt **ausschließlich** über Environment-Variablen. Im produktiven Betrieb werden sie über das Helm Chart gesetzt; lokal über eine `.env`-Datei (von der Versionskontrolle ausgeschlossen) oder die Shell-Umgebung.
+
+### Konventionen
+
+* Alle Knusperkiste-spezifischen Variablen tragen das Präfix **`KK_`**, um Kollisionen mit Variablen anderer Tools zu vermeiden.
+* Standardisierte ENV-Variablen ohne Präfix werden respektiert, soweit sie von externen Bibliotheken vorgegeben sind (z. B. `OTEL_*` aus der OpenTelemetry-Spezifikation).
+* Beim Start validiert das Backend die ENV mit **`env-schema`** gegen ein TypeBox-Schema. Fehlende Pflichtwerte oder Typfehler führen zu einem **sofortigen Abbruch** mit Exit-Code ≠ 0; der HTTP-Server wird in diesem Fall gar nicht erst gestartet.
+* Eine `.env.example` mit allen unten gelisteten Variablen (Pflichtfelder ohne Wert, optionale mit Default) wird im Repo gepflegt und ist Teil jeder Schema-Änderung.
+
+### Variablen
+
+| Name | Typ | Pflicht | Default | Beschreibung |
+|---|---|---|---|---|
+| `KK_PORT` | Integer 1–65535 | nein | `3000` | TCP-Port des HTTP-Servers |
+| `KK_HOST` | String | nein | `0.0.0.0` | Bind-Adresse; im Container i. d. R. unverändert lassen |
+| `KK_LOG_LEVEL` | `trace` \| `debug` \| `info` \| `warn` \| `error` \| `fatal` | nein | `info` | Pino-Log-Level |
+| `KK_DB_HOST` | String | **ja** | — | MariaDB-Hostname |
+| `KK_DB_PORT` | Integer 1–65535 | nein | `3306` | MariaDB-Port |
+| `KK_DB_NAME` | String | **ja** | — | Name der Datenbank |
+| `KK_DB_USER` | String | **ja** | — | DB-Benutzer |
+| `KK_DB_PASSWORD` | String | **ja** | — | DB-Passwort. **Secret.** Niemals loggen, niemals committen |
+| `KK_DB_POOL_MIN` | Integer ≥ 0 | nein | `1` | Minimale Pool-Größe |
+| `KK_DB_POOL_MAX` | Integer ≥ 1 | nein | `10` | Maximale Pool-Größe |
+| `KK_DB_CONNECT_TIMEOUT_MS` | Integer ≥ 1 | nein | `10000` | Timeout für einen einzelnen Verbindungsversuch |
+| `KK_DB_IDLE_TIMEOUT_MS` | Integer ≥ 1 | nein | `30000` | Idle-Timeout für unbenutzte Pool-Verbindungen |
+| `KK_HTTP_BODY_LIMIT_BYTES` | Integer ≥ 1024 | nein | `1048576` (1 MiB) | Maximaler Request-Body; Überschreitung führt zu `413 payload-too-large` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | URL | nein | — | OTLP-Endpoint (HTTP oder gRPC, je nach Protokoll-ENV). Ohne Wert wird **kein** Exporter geladen, das Backend läuft normal weiter |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` \| `grpc` \| `http/json` | nein | `http/protobuf` | Standard-OTel-ENV |
+| `OTEL_SERVICE_NAME` | String | nein | `knusperkiste-backend` | Standard-OTel-ENV |
+| `NODE_ENV` | `development` \| `production` \| `test` | nein | `production` | Beeinflusst u. a. Pino-Pretty-Print im Dev-Modus |
+
+Die `OTEL_*`-Variablen sind bewusst **ohne** `KK_`-Präfix, weil OpenTelemetry-SDKs sie automatisch lesen.
+
+### Secrets
+
+* **DB-Passwort** ist das einzige aktuelle Secret. Es wird im Cluster über ein Kubernetes-Secret bereitgestellt und vom Helm Chart als ENV in den Pod injiziert.
+* Secrets dürfen **niemals** in Logs auftauchen. Pino wird mit einer Redaction-Liste konfiguriert, die mindestens `KK_DB_PASSWORD` und alle Pfade enthält, in denen Secrets durchlaufen können (z. B. Connection-Strings, Header `authorization`, `cookie`).
+* Beim Start dumpt das Backend **niemals** die ENV als Block. Beim Start darf es eine kuratierte Konfigurations-Zusammenfassung loggen (Host, Port, Datenbank-Name, Pool-Größen, OTLP-Endpoint vorhanden ja/nein) — Passwörter, Tokens oder ähnliche Werte werden nie ausgegeben, auch nicht maskiert.
+* `.env`-Dateien sind via `.gitignore` ausgeschlossen.
+
+### Erweiterung
+
+Jede neue ENV-Variable wird:
+
+1. dem Schema in `backend/src/config/env.ts` hinzugefügt,
+2. in dieser Tabelle dokumentiert,
+3. in `.env.example` mit Default oder Platzhalter gepflegt,
+4. bei Bedarf in das Helm Chart aufgenommen (siehe [helm-chart.md](helm-chart.md)).
+
+Eine ENV-Variable, die nur in einem dieser vier Orte existiert, ist regelwidrig.
 
 ## Sicherheit & Auth
 
