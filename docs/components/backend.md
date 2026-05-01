@@ -369,4 +369,52 @@ Standard-Sampler ist `ParentBased(AlwaysOn)`. Im Heimnetz ist das Volumen klein 
 
 ## Laufzeit
 
-Die Applikation wird in einem Container laufen. Ein Dockerfile ist zu erzeugen.
+Das Backend läuft als Container. Das `Dockerfile` liegt unter `backend/Dockerfile` und ist Teil des Repositories.
+
+### Image-Aufbau
+
+Multi-Stage-Build, beide Stages nutzen dasselbe Base-Image, um `libc`-Diskrepanzen auszuschließen:
+
+* **Stage 1 (build):** `node:22-alpine`. Installiert Dependencies via `pnpm install --frozen-lockfile`, läuft Typecheck, Lint und Build (`pnpm run build` → `dist/`). In dieser Stage liegen Devtools.
+* **Stage 2 (runtime):** `node:22-alpine`. Erhält nur das, was zum Laufen nötig ist: `dist/`, die Migrations unter `drizzle/`, `package.json`, `pnpm-lock.yaml` und ein produktiv installierter Dependency-Tree (`pnpm install --frozen-lockfile --prod`).
+
+Das Image enthält keine Quellen, keine Tests, keine Devtools, keine Caches.
+
+### User & Dateisystem
+
+* Der Container läuft als **non-root**. Es wird ein dedizierter User (z. B. `node`, der vom Base-Image bereits angelegt wird) genutzt; das Helm Chart setzt zusätzlich `runAsNonRoot: true` und einen Read-only-Root-Filesystem-Constraint, sofern möglich.
+* Schreibzugriffe werden auf bekannte Pfade beschränkt; aktuell gibt es keine — bei Bedarf wird ein `emptyDir`-Volume gemountet.
+
+### Prozess & Signals
+
+* PID 1 ist der Node-Prozess. Zombie-Reaping ist nicht nötig, weil das Backend keine Subprozesse spawnt. Falls doch einmal welche dazukommen, wird der Container über das Kubernetes-Feld `shareProcessNamespace` bzw. lokal über `docker run --init` gestartet (siehe [helm-chart.md](helm-chart.md)). Es wird kein zusätzliches Init-Binary ins Image gelegt.
+* **Graceful Shutdown:** Auf `SIGTERM` und `SIGINT` schließt das Backend den HTTP-Server (Fastify `app.close()`), wartet bis zu **10 Sekunden** auf den Abschluss in-flight befindlicher Requests, schließt anschließend den DB-Pool und beendet sich mit Exit-Code `0`. Wird die Frist überschritten, beendet sich der Prozess hart. Während dieser Phase werden keine neuen Requests mehr angenommen (`server.close()` lehnt sie auf TCP-Ebene ab); die Readiness-Probe hat den Pod ohnehin schon vorher aus dem Service genommen, sobald der Shutdown initiiert wurde.
+
+### Port
+
+Der Container exponiert genau einen Port, gesteuert durch `KK_PORT` (Default `3000`). Das `EXPOSE` im Dockerfile dokumentiert den Default; Kubernetes kann via ENV einen anderen Port erzwingen.
+
+### Healthcheck
+
+Das Dockerfile enthält **keinen** `HEALTHCHECK`. Verfügbarkeit und Bereitschaft prüft Kubernetes ausschließlich über die Endpunkte `/livez` und `/readyz` (siehe API-Sektion); das vermeidet konkurrierende Health-Pfade. Wer den Container lokal ohne Kubernetes betreibt, kann diese Endpunkte ebenso direkt abfragen.
+
+### Image-Tags
+
+Der Woodpecker-Workflow (siehe [woodpecker-workflow.md](woodpecker-workflow.md)) tagged das Image konsistent nach folgendem Schema:
+
+* `<sha>` — Kurzform der Git-Commit-SHA. Immer gesetzt, immer reproduzierbar.
+* `<semver>` — z. B. `1.4.0`, nur auf semver-Tags des Repositories.
+* `latest` — nur auf dem `main`-Branch, niemals auf Feature-Branches oder Tags.
+
+Das Helm Chart referenziert in Production einen festen Tag (`<sha>` oder `<semver>`); `latest` ist explizit für Entwicklungs-Setups gedacht.
+
+### Build-Args & ENV beim Build
+
+* `service.version` aus `package.json` wird zur Build-Zeit als Build-Arg in das Image gebrannt und zur Laufzeit als Resource-Attribut für OpenTelemetry verwendet (siehe „Observability").
+* `NODE_ENV` ist im Image fest auf `production` gesetzt; lokale Entwicklung läuft über `pnpm dev` ohne Container.
+
+### Reproducibility
+
+* `pnpm install --frozen-lockfile` ist Pflicht in beiden Stages — kein Drift gegenüber `pnpm-lock.yaml`.
+* Das Final-Image enthält keine Build-Caches (`pnpm store prune` bzw. `--prod`-Install in einem frischen Layer).
+* Das Image-SBOM wird vom Woodpecker-Workflow erzeugt und neben dem Image abgelegt; Details siehe [woodpecker-workflow.md](woodpecker-workflow.md).
