@@ -287,11 +287,85 @@ Die Applikation wird komplett zu Hause im privaten Netzwerk betrieben und ist ni
 
 ## Logging
 
-In Logs dürfen keine Secrets stehen. Ansonsten soll jeder Zugriff geloggt werden, der Payload aber nur im Fehlerfall.
+Logging erfolgt strukturiert über **Pino** (Fastify-Default).
+
+### Format
+
+* **Production** (`NODE_ENV=production`, also der Container-Standard): einzeiliges, JSON-strukturiertes Log auf `stdout`.
+* **Development** (`NODE_ENV=development`): pretty-printed über `pino-pretty` für menschliche Lesbarkeit.
+* **Test** (`NODE_ENV=test`): Logging ist standardmäßig stumm (`level: silent`), kann aber pro Test gezielt aktiviert werden.
+
+Das Log-Level wird über `KK_LOG_LEVEL` gesteuert (siehe „Konfiguration & Secrets"); zulässige Werte sind `trace`, `debug`, `info`, `warn`, `error`, `fatal`. Default ist `info`.
+
+### Access-Log
+
+Jeder eingehende HTTP-Request wird genau einmal geloggt, nach Abschluss der Antwort, mit den folgenden Feldern:
+
+| Feld | Inhalt |
+|---|---|
+| `method` | HTTP-Methode |
+| `path` | Pfad inkl. Query-String. Aktuell enthalten keine Query-Parameter Secrets; falls in Zukunft welche eingeführt werden, sind sie der Redaction-Liste hinzuzufügen |
+| `status` | HTTP-Statuscode der Antwort |
+| `durationMs` | Bearbeitungsdauer in Millisekunden (Integer, gerundet) |
+| `requestId` | Per-Request generierte ID (UUIDv4), zusätzlich als Header `x-request-id` zurückgegeben |
+| `traceId` | Aktuelle OpenTelemetry-Trace-ID, falls vorhanden |
+| `spanId` | Aktuelle OpenTelemetry-Span-ID, falls vorhanden |
+
+Felder, die explizit **nicht** geloggt werden: User-Agent, Remote-IP, Content-Length, Header-Block. Sie können bei Bedarf später ergänzt werden, wenn ein konkreter Diagnosebedarf entsteht.
+
+Die Endpunkte `/livez` und `/readyz` werden nicht im Access-Log protokolliert.
+
+### Payload-Logging
+
+* Im Erfolgsfall (`2xx`, `3xx`) wird **kein** Request- oder Response-Body geloggt.
+* Bei Fehlerantworten (`4xx`, `5xx`) wird der **Request-Body** mit geloggt, sofern er JSON ist und das Body-Limit nicht überschreitet. Der **Response-Body** wird nie geloggt — er ist bei `application/problem+json` selbsterklärend über `type` und `detail`.
+* Vor dem Logging durchläuft der Body die Pino-Redaction-Liste (siehe nächster Abschnitt).
+
+### Redaction
+
+Pino wird mit einer Redaction-Konfiguration eingerichtet, die mindestens folgende Pfade durch `[REDACTED]` ersetzt:
+
+* `req.headers.authorization`
+* `req.headers.cookie`
+* `req.body.password`, `req.body.*.password` (Vorsorge, aktuell nicht im Schema)
+* `*.KK_DB_PASSWORD`, `*.password`
+* Connection-Strings, die `:password@` enthalten — als Sicherheitsnetz, falls jemand versehentlich eine URL loggt
+
+Beim Start dumpt das Backend nicht die ENV als Block. Eine kuratierte Konfigurations-Zusammenfassung (Host, Port, DB-Name, Pool-Größen, OTLP-Endpoint vorhanden ja/nein) wird auf Level `info` einmalig geloggt — niemals Passwörter, Tokens oder Connection-Strings, auch nicht maskiert.
+
+### Audit
+
+Ein separates Audit-Log gibt es nicht. Änderungen an Rezepten sind über den Access-Log und die Spalte `lastChanged` der Entity nachvollziehbar; das genügt für den Heimnetz-Betrieb.
 
 ## Observability
 
-Metriken, Logs und Traces sollen über OpenTelemetry verfügbar sein.
+Observability erfolgt über **OpenTelemetry** mit `@opentelemetry/auto-instrumentations-node`. Der Export ist **opt-in**: ohne gesetzten `OTEL_EXPORTER_OTLP_ENDPOINT` wird kein Exporter geladen, das Backend startet und arbeitet normal weiter (siehe „Konfiguration & Secrets").
+
+### Service-Identität
+
+* `service.name`: `knusperkiste-backend` (übersteuerbar via `OTEL_SERVICE_NAME`).
+* `service.version`: aus `package.json` zur Build-Zeit eingebettet.
+* `deployment.environment`: aus `NODE_ENV` abgeleitet.
+
+### Signale
+
+Es werden **alle drei** OTel-Signale exportiert, sofern ein Endpoint konfiguriert ist:
+
+* **Traces** — über Auto-Instrumentation für `http`, `fastify`, `mysql2`. Für fachliche Operationen (z. B. Listen-Filterung) dürfen manuelle Spans ergänzt werden, wenn sie Diagnosewert haben.
+* **Metriken** — Auto-Instrumentation liefert HTTP-Server- und DB-Client-Metriken. Zusätzlich werden zwei fachliche Custom-Metriken bereitgestellt:
+  * `recipes_total` (Gauge) — aktuelle Anzahl Rezepte in der Datenbank.
+  * `http_requests_total` (Counter, Labels: `route`, `method`, `status`) — kumulierte Request-Anzahl pro Route, Methode und Status. `route` ist das Fastify-Routenmuster (z. B. `/api/v1/recipes/:id`), nicht der konkrete Pfad — sonst explodiert die Kardinalität.
+* **Logs** — Pino-Logs werden zusätzlich zur `stdout`-Ausgabe als OTel-Logs exportiert. Die `stdout`-Ausgabe bleibt bestehen, damit Cluster-Log-Collectoren weiterhin direkt arbeiten können.
+
+### Sampling
+
+Standard-Sampler ist `ParentBased(AlwaysOn)`. Im Heimnetz ist das Volumen klein genug, dass Vollsampling tragbar ist, und die Diagnosetiefe maximal. Der Sampler ist über `OTEL_TRACES_SAMPLER` und zugehörige Standard-OTel-ENV-Variablen übersteuerbar, falls später ein anderes Verhalten gebraucht wird.
+
+### Verhalten ohne Collector
+
+* Beim Start wird genau einmal geloggt, ob der OTel-Export aktiv ist (Endpoint vorhanden ja/nein).
+* Wenn `OTEL_EXPORTER_OTLP_ENDPOINT` gesetzt, der Collector aber nicht erreichbar ist, soll das Backend **trotzdem laufen**. Export-Fehler werden auf Level `warn` mit Backoff geloggt; ein wiederholt unerreichbarer Collector darf weder den Prozess crashen noch HTTP-Anfragen blockieren.
+* Auf keinen Fall darf ein OTel-Fehler zu einer Antwortverzögerung über die Auto-Instrumentation hinaus führen.
 
 ## Laufzeit
 
