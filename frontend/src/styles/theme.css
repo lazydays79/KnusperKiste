@@ -1,0 +1,139 @@
+/* web-frontend.md §Token-Architektur:
+ * All semantic colour tokens live as CSS custom properties so the theme
+ * switches via a single `dark` class on <html>. No hex values appear in
+ * component code; tailwind.config.ts references these custom properties.
+ */
+
+:root {
+  /* Brand orange (Krusten-Orange) */
+  --color-brand-50: #FBEEE0;
+  --color-brand-100: #F6D9BA;
+  --color-brand-200: #EFBE8B;
+  --color-brand-300: #E69F5C;
+  --color-brand-400: #DC8434;
+  --color-brand-500: #D2691E;
+  --color-brand-600: #B0561A;
+  --color-brand-700: #8C4515;
+  --color-brand-800: #663210;
+  --color-brand-900: #41200A;
+  --color-brand-default: #D2691E;
+
+  /* Secondary herb (olive) */
+  --color-herb-default: #6B7A3A;
+
+  /* Warm neutrals */
+  --color-surface-base: #FAF6F0;
+  --color-surface-raised: #FFFFFF;
+  --color-surface-sunken: #F2EBE0;
+  --color-border-subtle: #E8DFCF;
+  --color-border-strong: #C9BBA5;
+  --color-text-primary: #2A2118;
+  --color-text-secondary: #6B5A47;
+  --color-text-muted: #8C7B66;
+
+  /* Status (warm-themed) */
+  --color-status-success: #3F6E3A;
+  --color-status-warning: #B8801A;
+  --color-status-danger: #A8331E;
+  --color-status-info: #6B7A3A;
+
+  /* Program badges (light): muted backgrounds with foregrounds chosen for WCAG AA. */
+  --color-program-airfry-bg: #F4D9A8; /* muted amber */
+  --color-program-airfry-fg: #5A3A0E;
+  --color-program-roast-bg: #C49477; /* deep crust */
+  --color-program-roast-fg: #2E1A0E;
+  --color-program-bake-bg: #E8DCC2; /* warm sand */
+  --color-program-bake-fg: #4A3A20;
+  --color-program-grill-bg: #E5A8A0; /* muted tomato */
+  --color-program-grill-fg: #4A1410;
+  --color-program-reheat-bg: #BFC8A0; /* muted olive */
+  --color-program-reheat-fg: #2E3A10;
+  --color-program-dry-bg: #EDE3D0; /* light beige */
+  --color-program-dry-fg: #5A4A30;
+  --color-program-proof-bg: #E8DDA8; /* muted yellow */
+  --color-program-proof-fg: #4A3A0E;
+}
+
+:root.dark {
+  /* Brand orange — accent shifts to brand.400 in dark, palette stays consistent. */
+  --color-brand-50: #2E1A0E;
+  --color-brand-100: #41200A;
+  --color-brand-200: #663210;
+  --color-brand-300: #8C4515;
+  --color-brand-400: #E8884A;
+  --color-brand-500: #DC8434;
+  --color-brand-600: #D2691E;
+  --color-brand-700: #B0561A;
+  --color-brand-800: #F6D9BA;
+  --color-brand-900: #FBEEE0;
+  --color-brand-default: #E8884A;
+
+  --color-herb-default: #9DAB6A;
+
+  --color-surface-base: #1C1612;
+  --color-surface-raised: #241D18;
+  --color-surface-sunken: #15110D;
+  --color-border-subtle: #3A2F26;
+  --color-border-strong: #54453A;
+  --color-text-primary: #F1E8DC;
+  --color-text-secondary: #B9A992;
+  --color-text-muted: #8E7E69;
+
+  --color-status-success: #7AB070;
+  --color-status-warning: #E2A848;
+  --color-status-danger: #E36A52;
+  --color-status-info: #9DAB6A;
+
+  /* Program badges (dark): lighter, slightly desaturated backgrounds with
+   * dark foregrounds to retain a warm, calm feel and keep contrast AA.
+   */
+  --color-program-airfry-bg: #E8B870;
+  --color-program-airfry-fg: #1F1408;
+  --color-program-roast-bg: #C49B7A;
+  --color-program-roast-fg: #1A0E08;
+  --color-program-bake-bg: #D8C8A0;
+  --color-program-bake-fg: #1F1808;
+  --color-program-grill-bg: #E5938A;
+  --color-program-grill-fg: #1F0A08;
+  --color-program-reheat-bg: #B0BC85;
+  --color-program-reheat-fg: #181F08;
+  --color-program-dry-bg: #DAD0B8;
+  --color-program-dry-fg: #1F1808;
+  --color-program-proof-bg: #DCC880;
+  --color-program-proof-fg: #1F1808;
+}
+
+/* Reduced-motion: cap all animation/transition durations.
+ * web-frontend.md §Motion. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+}
+
+html, body {
+  background-color: var(--color-surface-base);
+  color: var(--color-text-primary);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Inputs render at >= 16 px on mobile to avoid iOS Safari auto-zoom.
+ * web-frontend.md §Eingabemodus & Touch. */
+@media (max-width: 639px) {
+  input, select, textarea {
+    font-size: 16px;
+  }
+}
+
+/* Visible focus outline for all keyboard-focused interactive elements. */
+:focus-visible {
+  outline: 2px solid var(--color-brand-default);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

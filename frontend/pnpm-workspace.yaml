@@ -1,0 +1,10 @@
+# pnpm 11 settings for the Knusperkiste frontend.
+# Required because pnpm 11 enforces `strictDepBuilds: true` by default,
+# which would otherwise reject any subsequent `pnpm` invocation as long
+# as some transitive deps have unreviewed install scripts.
+allowBuilds:
+  esbuild: true
+  msw: true
+  protobufjs: true
+  cpu-features: false
+  ssh2: false

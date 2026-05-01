@@ -120,7 +120,9 @@ Tests liegen **neben** dem getesteten Modul als `*.test.ts` / `*.test.tsx`. Ausn
     /* … */
   } as const;
   ```
-* Die Programm- und Fach-Enum-Werte (`AIRFRY`, `OBEN`, …) sind in JSON/Code stabil; ihre **Anzeige** im UI erfolgt über einen Mapper unter `src/strings/enums.ts`, der jedem Enum-Wert ein deutsches Label zuordnet (z. B. `AIRFRY → 'Heißluft'`, `OBEN → 'Oben'`). Die Mapper sind exhaustiv getestet.
+* Die Programm- und Fach-Enum-Werte (`AIRFRY`, `OBEN`, …) sind in JSON/Code stabil; ihre **Anzeige** im UI erfolgt über einen Mapper unter `src/strings/enums.ts`. Die Mapper sind exhaustiv getestet.
+  * **Programm-Labels:** Es werden die **englischen Enum-Begriffe** als sichtbare Labels verwendet (`AIRFRY`, `ROAST`, `BAKE`, `GRILL`, `REHEAT`, `DRY`, `PROOF`). Das sind keine zu übersetzenden UI-Texte, sondern Eigennamen — sie entsprechen 1:1 der Beschriftung auf der Heißluftfritteuse, mit der die App genutzt wird, und sollen so wiederfindbar bleiben. Diese Ausnahme zur „UI auf Deutsch"-Regel ist explizit dokumentiert.
+  * **Fach-Labels:** `OBEN → 'Oben'`, `UNTEN → 'Unten'`, `EGAL → 'Beliebig'`.
 * Eine ESLint-Regel (`no-restricted-syntax` o. ä.) verbietet deutsche Umlaute und längere String-Literale in `.tsx`-Dateien außerhalb von `src/strings/`. Verstöße brechen den Lint-Build.
 * Datums- und Zahlenformate werden über `Intl.DateTimeFormat` / `Intl.NumberFormat` mit fester Locale `de-DE` formatiert. Zeiten aus dem Backend (UTC) werden in der Anzeige in lokale Zeit konvertiert; Eingabefelder erwarten keine Zeitangaben (`lastChanged` ist read-only).
 
@@ -140,7 +142,7 @@ Konkrete visuelle Festlegungen — Farb-Tokens, Typo-Skala, Radien, Schatten, Mo
 * Persistenz: `localStorage`-Schlüssel `kk-theme` mit Werten `'light' | 'dark' | 'system'`. Default beim ersten Besuch: `'system'`.
 * `'system'` folgt `window.matchMedia('(prefers-color-scheme: dark)')` und reagiert live auf System-Wechsel. Liefert das Match-Media kein Ergebnis (z. B. ältere Browser oder Privacy-Modi), gilt **`'light'`** als Fallback — passend zum warm-appetitlichen Erstkontakt.
 * In `index.html` läuft ein **inline Bootstrap-Skript** (synchron, vor dem React-Bundle), das den initialen Theme-Wert aus `localStorage` liest und die `dark`-Klasse setzt. Damit gibt es **keinen Flash of Wrong Theme** beim Reload.
-* Der Dark-Mode-Toggle in der UI schaltet zwischen `'light'`, `'dark'` und `'system'`; der gewählte Wert wird in `localStorage` geschrieben und sofort angewandt.
+* Der Dark-Mode-Toggle in der UI ist ein einzelner **Cycle-Button** im Header, der zwischen `'light' → 'dark' → 'system' → 'light'` zykelt. Das Icon spiegelt den aktuell gewählten Modus (Sonne / Mond / Monitor); das `aria-label` benennt den aktuellen Modus und kündigt den nächsten Wechsel an. Der gewählte Wert wird in `localStorage` geschrieben und sofort angewandt.
 
 ## Visual Theme
 
@@ -249,7 +251,19 @@ Status-Tokens bleiben im Kosmos der Marke; sie sind **nicht** dieselben Hues wie
   | `DRY` | hellbeige | hellbeige (heller) |
   | `PROOF` | gedämpftes Gelb | gedämpftes Gelb (heller) |
 
-  Konkrete Hex-Werte werden bei Implementierung in `tailwind.config.ts` festgelegt und hier nachgetragen; sie müssen WCAG AA gegen ihren Text-Vordergrund erfüllen. Die Zuordnung Programm → Farb-Familie ist Teil der Strings/Mapper-Quelle (`src/strings/enums.ts`) und in Tests verankert.
+  Die Hex-Werte sind in `src/styles/theme.css` als CSS-Custom-Properties (`--color-program-<programm>-bg/-fg`) definiert und über `tailwind.config.ts` als `bg-program-*-bg` / `text-program-*-fg`-Klassen verfügbar. Aktuelle Werte (alle Paare erfüllen WCAG AA, geprüft in `src/lib/contrast.test.ts`):
+
+  | Programm | Light bg / fg | Dark bg / fg |
+  |---|---|---|
+  | `AIRFRY` | `#F4D9A8` / `#5A3A0E` | `#E8B870` / `#1F1408` |
+  | `ROAST` | `#C49477` / `#2E1A0E` | `#C49B7A` / `#1A0E08` |
+  | `BAKE` | `#E8DCC2` / `#4A3A20` | `#D8C8A0` / `#1F1808` |
+  | `GRILL` | `#E5A8A0` / `#4A1410` | `#E5938A` / `#1F0A08` |
+  | `REHEAT` | `#BFC8A0` / `#2E3A10` | `#B0BC85` / `#181F08` |
+  | `DRY` | `#EDE3D0` / `#5A4A30` | `#DAD0B8` / `#1F1808` |
+  | `PROOF` | `#E8DDA8` / `#4A3A0E` | `#DCC880` / `#1F1808` |
+
+  Die Zuordnung Programm → Farb-Familie ist Teil der Strings/Mapper-Quelle (`src/strings/enums.ts`) und in Tests verankert.
   Fach-Werte (`OBEN`/`UNTEN`/`EGAL`) werden als monochrome Pills in `surface.sunken` mit `text.secondary` dargestellt — sie sind eher Metadaten als Programmcharakteristik.
 * **Tabellen / Listen:** Zebra-Streifen über `surface.sunken`, Hover-Highlight in `brand.50` (Light) / `brand.900` mit niedriger Opazität (Dark). Sortierbare Spalten zeigen ein Lucide-`ArrowUp`/`ArrowDown` neben dem Spaltentitel.
 * **Dialoge:** zentriert, `surface.raised` mit `radius-lg` und `shadow-lg`. Backdrop in `rgba(60,40,20,0.5)` (warm, nicht reines Schwarz).
@@ -258,7 +272,9 @@ Status-Tokens bleiben im Kosmos der Marke; sie sind **nicht** dieselben Hues wie
 ### Icons & Illustrationen
 
 * **Aktions-Icons:** **Lucide** (`lucide-react`). Strichstärke 1.5, Größe `16 px` neben Body-Text, `20 px` in Buttons, `24 px` für eigenständige Icon-Buttons. Icons übernehmen die aktuelle Textfarbe (`currentColor`).
-* **Empty-State-Illustration:** ein einziges, themen-spezifisches Inline-SVG: ein **stilisiertes AirFryer-Körbchen** als Linienzeichnung, monochrom in `brand.DEFAULT`, ca. 160 × 160 px. Wird genutzt, wenn die Liste leer ist (vor erster Nutzung) sowie auf der 404-Seite (mit angepasstem Begleittext). Das SVG lebt unter `src/components/illustrations/EmptyBasket.tsx` als React-Komponente und ist in Tests auf Render-Stabilität abgedeckt.
+* **Empty-State-Illustration:** ein einziges, themen-spezifisches Inline-SVG: ein **stilisiertes AirFryer-Körbchen** als Linienzeichnung, monochrom in `brand.DEFAULT`, ca. 160 × 160 px. Wird genutzt, wenn die Liste leer ist (vor erster Nutzung) sowie auf der 404-Seite. Das SVG lebt unter `src/components/illustrations/EmptyBasket.tsx` als React-Komponente und ist in Tests auf Render-Stabilität abgedeckt.
+  * **Empty-State-Text (leere Liste):** Headline „Noch keine Rezepte angelegt." und CTA „Rezept anlegen" (verlinkt auf `/rezepte/neu`).
+  * **404-Seiten-Text:** Headline „Nichts im Körbchen.", Subline „Diese Seite gibt es nicht." und Link „Zurück zur Rezeptliste" (auf `/`).
 * **Logo / Wortmarke:** Im App-Header steht die **Wortmarke „Knusperkiste"** in `text-h2`, Gewicht 600, Farbe `text.primary`. Links davon ein kleines stilisiertes Körbchen-Symbol (vereinfachte Form der Empty-State-Illustration), in `brand.DEFAULT`.
 * **Favicon:** ein einfaches, viereckiges Monogramm-Favicon. Quadrat in `brand.DEFAULT` mit `radius-md`, ein zentriertes weißes „K". Bereitgestellt als `favicon.svg` (modern) plus `favicon-32.png` und `favicon-180.png` (Apple-Touch). Kein vollständiges Logo-System — das ist explizit out-of-Scope.
 
@@ -386,7 +402,7 @@ Die responsive Qualität ist Teil der Test-Suite und wird gegen drei verbindlich
 
 * **Origin:** Frontend und Backend laufen unter derselben Origin, das Routing erfolgt über den Ingress (`/api/*` → Backend, alles andere → Frontend-Container, siehe [helm-chart.md](helm-chart.md)).
 * **Basis-URL:** Das Frontend ruft **immer** relative Pfade unter `/api/v1` auf. Es gibt **keine** Build-Zeit- und keine Runtime-Konfiguration der API-URL.
-* **Dev-Server:** `vite.config.ts` definiert einen Proxy `'/api' → 'http://localhost:3000'` (oder `KK_PORT` aus dem Backend-Doc), damit lokale Entwicklung ohne CORS funktioniert.
+* **Dev-Server:** `vite.config.ts` definiert einen Proxy `'/api' → 'http://localhost:3000'` — der Default-Port des Backends. Der Wert ist im Frontend-Code hartkodiert; lokale Abweichungen erfordern eine Anpassung der `vite.config.ts`.
 * **Auth:** keine — der Heimnetz-Betrieb ist anonym, der Browser sendet keine `Authorization`-Header.
 * **Fehler-Mapping:** Alle Fehlerantworten des Backends sind `application/problem+json` nach RFC 9457 (siehe Backend-Doc, Sektion „Fehler-Payload-Format"). Ein zentraler Mapper unter `src/lib/errors.ts` übersetzt das `type`-Feld (englischer URI-Slug, stabil) in die UI-Behandlung:
   * `validation-failed` → Inline-Feldfehler im Formular auf Basis von `errors[].path`. Falls kein Mapping greift, wird `detail` als globale Fehlermeldung gezeigt.
@@ -595,6 +611,9 @@ Diese Datei ist normativ. Die globalen Regeln aus [../../AGENTS.md](../../AGENTS
 
 Die folgenden Punkte sind bewusst noch nicht entschieden. Agents d\u00fcrfen sie **nicht** stillschweigend in Code festklopfen; sie sind beim Nutzer zu kl\u00e4ren, bevor implementiert wird, und das Ergebnis ist in dieser Datei zu dokumentieren.
 
-* **Konkrete Hex-Werte der Programm-Badge-Familien (pending implementation).** Die semantische Zuordnung Programm \u2192 Farb-Familie steht (siehe „Visual Theme \u2192 Komponenten-Spezifika"). Die exakten Hex-Werte landen bei Implementierung in `tailwind.config.ts` und werden hier nachgetragen, sobald die Kontrast-Tests bestanden sind.
 * **PWA / Offline (out-of-scope im MVP).** Im Heimnetz mit immer verf\u00fcgbarem Backend kein klarer Bedarf. Falls sp\u00e4ter eingef\u00fchrt: Service-Worker-Strategie, Cache-Invalidation gegen das Backend-OpenAPI, Update-Prompts und Manifest hier beschreiben.
 * **Bilder/Uploads (out-of-scope im MVP).** H\u00e4ngt am gleichnamigen offenen Punkt im Backend-Doc. Wenn das Feature kommt, beide Docs gemeinsam aktualisieren: Drag&Drop, Vorschau, Cropping, Gr\u00f6ssenlimit-Anzeige.
+
+## Hinweis: OpenAPI-Endpoint-Pfad
+
+Diese Spec verwendet den Begriff `GET /openapi.json` als Quelle der Wahrheit f\u00fcr die OpenAPI-Spezifikation. Das aktuelle Backend (Stand: erste Iteration) liefert das Dokument unter **`GET /docs/json`** (Default des `@fastify/swagger-ui`-Plugins). Der CI-Workflow muss entsprechend `curl http://backend:3000/docs/json > frontend/openapi.json` ausf\u00fchren \u2014 oder das Backend-Doc verlangt sp\u00e4ter explizit `/openapi.json`. Die Frontend-Datei `frontend/openapi.json` und der davon abgeleitete `src/api/generated.ts` werden in beiden F\u00e4llen identisch erzeugt.
