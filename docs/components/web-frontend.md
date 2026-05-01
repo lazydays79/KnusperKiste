@@ -31,6 +31,8 @@ Nicht im Scope der ersten Iteration: Bilder/Uploads, Offline-Fähigkeit/PWA, Dru
 * HTTP-Client: **`openapi-fetch`** auf Basis der via **`openapi-typescript`** generierten Typen aus dem Backend-OpenAPI-Dokument
 * Forms / Client-Validation: **React Hook Form** + **Zod** (`@hookform/resolvers/zod`)
 * Styling: **Tailwind CSS 3+**, eigene UI-Primitives unter `src/components/ui/` (Button, Input, Select, Dialog, …) — **keine** externe Komponentenbibliothek
+* Variants: **`class-variance-authority`** (cva) für typisierte Variant-Matrizen der Primitives (z. B. Button `variant`/`size`)
+* Notifications / Toasts: **`sonner`**, gekapselt in einem dünnen Wrapper unter `src/components/ui/toast.tsx`, der Position, Status-Farben und String-Quelle aus `src/strings/` durchreicht
 * Testrunner (Unit / Component): **Vitest** mit **Testing Library** (`@testing-library/react`, `@testing-library/user-event`, `@testing-library/jest-dom`) und **jsdom**
 * Coverage-Tool: **`@vitest/coverage-v8`**, Schwelle ≥ 95 % Line und Branch wird in `vitest.config.ts` als `coverage.thresholds` hart erzwungen — `vitest run --coverage` schlägt sonst fehl
 * HTTP-Mocking in Tests: **MSW (Mock Service Worker) 2.x** — die generierten OpenAPI-Typen werden auch in den Mocks verwendet, damit Mock-Drift gegenüber dem Backend-Schema sofort sichtbar wird
@@ -57,6 +59,7 @@ Der Code für das Frontend liegt im Repository im Verzeichnis `frontend/`. Backe
 | Typecheck | `pnpm typecheck` |
 | OpenAPI-Typen generieren | `pnpm api:generate` |
 | Preview gebauter Build | `pnpm preview` |
+| Bundle-Budget pr\u00fcfen | `pnpm size` |
 
 Die konkreten npm-Skripte werden beim Anlegen der Komponente in `frontend/package.json` definiert und müssen mit dieser Tabelle übereinstimmen.
 
@@ -250,7 +253,7 @@ Status-Tokens bleiben im Kosmos der Marke; sie sind **nicht** dieselben Hues wie
   Fach-Werte (`OBEN`/`UNTEN`/`EGAL`) werden als monochrome Pills in `surface.sunken` mit `text.secondary` dargestellt — sie sind eher Metadaten als Programmcharakteristik.
 * **Tabellen / Listen:** Zebra-Streifen über `surface.sunken`, Hover-Highlight in `brand.50` (Light) / `brand.900` mit niedriger Opazität (Dark). Sortierbare Spalten zeigen ein Lucide-`ArrowUp`/`ArrowDown` neben dem Spaltentitel.
 * **Dialoge:** zentriert, `surface.raised` mit `radius-lg` und `shadow-lg`. Backdrop in `rgba(60,40,20,0.5)` (warm, nicht reines Schwarz).
-* **Toasts:** rechts unten, `surface.raised` mit linker Akzentleiste in `status.*`. Auto-Dismiss nach 5 s, manuell schließbar, Fokus geht beim Erscheinen **nicht** automatisch zum Toast (sonst Tastatur-Falle).
+* **Toasts:** umgesetzt mit **`sonner`** über einen Wrapper unter `src/components/ui/toast.tsx`. Visuell: `surface.raised` mit linker Akzentleiste in `status.*`, Auto-Dismiss nach 5 s, manuell schließbar. Fokus geht beim Erscheinen **nicht** automatisch zum Toast (sonst Tastatur-Falle); ARIA-Live-Region wird durch sonner gestellt und im Wrapper auf `aria-live="polite"` für Erfolg/Info und `aria-live="assertive"` für `status.danger` gesetzt. Strings stammen ausschließlich aus `src/strings/`. Position siehe „Responsive Design" (Mobile oben, ≥ `sm` rechts unten).
 
 ### Icons & Illustrationen
 
@@ -388,7 +391,7 @@ Die responsive Qualität ist Teil der Test-Suite und wird gegen drei verbindlich
 * **Fehler-Mapping:** Alle Fehlerantworten des Backends sind `application/problem+json` nach RFC 9457 (siehe Backend-Doc, Sektion „Fehler-Payload-Format"). Ein zentraler Mapper unter `src/lib/errors.ts` übersetzt das `type`-Feld (englischer URI-Slug, stabil) in die UI-Behandlung:
   * `validation-failed` → Inline-Feldfehler im Formular auf Basis von `errors[].path`. Falls kein Mapping greift, wird `detail` als globale Fehlermeldung gezeigt.
   * `recipe-not-found` → Routing auf eine 404-Seite mit der Meldung aus `strings`.
-  * `database-unavailable` → globaler Banner („Backend gerade nicht erreichbar") mit Retry-Hinweis. Die mutierende Aktion bleibt fehlgeschlagen; React Query versucht **keine** automatischen Retries auf 5xx (siehe „Server-State").
+  * `database-unavailable` → globaler Banner oben in `status.warning`-T\u00f6nung mit dem festen Wording **„Verbindung zum Server unterbrochen \u2014 versuche es gleich wieder."** (in `src/strings/de.ts` als `errors.databaseUnavailable`). Die mutierende Aktion bleibt fehlgeschlagen; React Query versucht **keine** automatischen Retries auf 5xx (siehe „Server-State"). Sobald wieder eine erfolgreiche Antwort kommt, blendet der Banner sich automatisch aus.
   * Alle anderen → generische Fehlermeldung mit `detail`.
 
   Tests prüfen jedes der genannten Mappings explizit gegen die Problem-Typen aus dem Backend-Doc.
@@ -520,6 +523,16 @@ Tagging erfolgt analog zum Backend (siehe [backend.md](backend.md), Sektion „I
 * Der Build ist deterministisch: Vite verwendet Content-Hashes für Asset-Dateinamen; bei gleichen Inputs entstehen gleiche Outputs.
 * Das Image-SBOM wird vom Woodpecker-Workflow erzeugt (siehe [woodpecker-workflow.md](woodpecker-workflow.md)).
 
+## Performance & Bundle-Budget
+
+* Das initiale JavaScript-Bundle (Eintrittspfad `/`, gemessen \u00fcber alle synchron geladenen Chunks) hat eine harte Obergrenze von **200 kB gzip**.
+* Die Pr\u00fcfung erfolgt mit **`size-limit`**. Konfiguration unter `frontend/.size-limit.json`, mit zwei Eintr\u00e4gen:
+  * `dist/assets/index-*.js` (initial JS) \u2192 Limit `200 KB` gzip,
+  * `dist/assets/index-*.css` (initial CSS) \u2192 Limit `40 KB` gzip.
+* Im CI wird `pnpm size` als eigener Step nach dem Build ausgef\u00fchrt; eine \u00dcberschreitung **bricht den Build**.
+* L\u00f6sungen bei \u00dcberschreitung sind in dieser Reihenfolge zu pr\u00fcfen: (1) gr\u00f6ssere Routen lazy laden via `React.lazy`/`Suspense`, (2) Module entfernen oder durch leichtere ersetzen, (3) Limit anheben \u2014 nur mit Begr\u00fcndung in dieser Datei.
+* Eine \u00c4nderung des Limits in `.size-limit.json` ohne Update dieser Sektion ist regelwidrig.
+
 ## Tests
 
 ### Coverage-Scope
@@ -568,12 +581,8 @@ Diese Datei ist normativ. Die globalen Regeln aus [../../AGENTS.md](../../AGENTS
 
 ## Offene Fragen
 
-Die folgenden Punkte sind bewusst noch nicht entschieden. Agents dürfen sie **nicht** stillschweigend in Code festklopfen; sie sind beim Nutzer zu klären, bevor implementiert wird, und das Ergebnis ist in dieser Datei zu dokumentieren.
+Die folgenden Punkte sind bewusst noch nicht entschieden. Agents d\u00fcrfen sie **nicht** stillschweigend in Code festklopfen; sie sind beim Nutzer zu kl\u00e4ren, bevor implementiert wird, und das Ergebnis ist in dieser Datei zu dokumentieren.
 
-* **Variants-Lib für Primitives.** Ob `class-variance-authority` o. Ä. eingeführt wird, ist offen. Default bis zur Klärung: nein, einfache Props.
-* **Toast-/Notification-Lösung.** Eigene minimale Implementierung oder bestehende Lib (z. B. `sonner`)? Aktuell offen. Das visuelle Verhalten (Position, Akzentleiste, Auto-Dismiss) steht in „Visual Theme" bereits fest.
-* **Konkrete Hex-Werte der Programm-Badge-Familien.** Die Zuordnung Programm → Farb-Familie ist festgelegt; die exakten Hex-Werte werden bei Implementierung in `tailwind.config.ts` finalisiert (Kontrast-Test ist die Schwelle) und hier nachgetragen.
-* **Fehler-Anzeige für `database-unavailable`.** Wording der Hinweisleiste ist festzulegen; visuelle Form (Banner oben in `status.warning`-Tönung) steht in „Visual Theme".
-* **PWA / Offline.** Nicht im MVP. Falls später eingeführt, sind Service-Worker-Strategie, Cache-Invalidation gegen das Backend-OpenAPI und Update-Prompts hier zu beschreiben.
-* **Bilder/Uploads.** Sobald das Feature im Backend kommt (siehe Backend-Doc, „Offene Fragen"), folgen UI-Entscheidungen: Drag&Drop, Vorschau, Cropping, Größenlimit-Anzeige.
-* **Bundle-Budget.** Eine harte Bundle-Größen-Schwelle im CI ist sinnvoll, aber noch nicht festgelegt. Vorschlag bei Implementierung: initiale JS ≤ 200 kB gzip.
+* **Konkrete Hex-Werte der Programm-Badge-Familien (pending implementation).** Die semantische Zuordnung Programm \u2192 Farb-Familie steht (siehe „Visual Theme \u2192 Komponenten-Spezifika"). Die exakten Hex-Werte landen bei Implementierung in `tailwind.config.ts` und werden hier nachgetragen, sobald die Kontrast-Tests bestanden sind.
+* **PWA / Offline (out-of-scope im MVP).** Im Heimnetz mit immer verf\u00fcgbarem Backend kein klarer Bedarf. Falls sp\u00e4ter eingef\u00fchrt: Service-Worker-Strategie, Cache-Invalidation gegen das Backend-OpenAPI, Update-Prompts und Manifest hier beschreiben.
+* **Bilder/Uploads (out-of-scope im MVP).** H\u00e4ngt am gleichnamigen offenen Punkt im Backend-Doc. Wenn das Feature kommt, beide Docs gemeinsam aktualisieren: Drag&Drop, Vorschau, Cropping, Gr\u00f6ssenlimit-Anzeige.
