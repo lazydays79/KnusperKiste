@@ -101,11 +101,132 @@ Geht die Verbindung im Betrieb verloren, gilt:
 
 ## API
 
-Die API soll als REST Schnittstelle angelegt werden, über den JSON Entities ausgetauscht werden.
+Die API ist eine **REST-Schnittstelle** über JSON. Sämtliche Schemata (Request, Response, Fehler) werden mit **TypeBox** definiert und in Fastify als JSON-Schema registriert. Das `OpenAPI`-Dokument wird daraus generiert (siehe Sektion „OpenAPI").
 
-* Die Versionierung ist Teil des Pfads.
-* Es werden CRUD Operationen angeboten
-* Es gibt Operationen für Suche inklusive Pagination und Filtern
+### Konventionen
+
+* **Pfad-Präfix:** Alle fachlichen Endpunkte liegen unter `/api/v1`. Die Versionierung ist Teil des Pfads. Bricht ein zukünftiges Schema die Kompatibilität, wird `/api/v2` zusätzlich eingeführt.
+* **Property-Namen in JSON:** `camelCase` (z. B. `lastChanged`, `additionalNotes`). Innerhalb der Datenbank dürfen Spaltennamen abweichen, das Mapping erfolgt im Repository-Layer.
+* **Enum-Werte in JSON:** Großbuchstaben, identisch zur Persistenz (`AIRFRY`, `ROAST`, `BAKE`, `GRILL`, `REHEAT`, `DRY`, `PROOF`, `OBEN`, `UNTEN`, `EGAL`).
+* **Datums-/Zeit-Format:** ISO 8601 in **UTC** mit Suffix `Z`, z. B. `2026-05-01T12:34:56.789Z`. Lokalzeit-Umrechnung ist Aufgabe des Frontends.
+* **Content-Type:** `application/json; charset=utf-8` für Erfolgsantworten, `application/problem+json; charset=utf-8` für Fehlerantworten (siehe „Fehler-Payload-Format").
+* **HTTP-Methoden:** `GET` für Lesen, `POST` für Erzeugen, `PUT` für Vollersetzen, `DELETE` für Löschen. Es gibt **kein** `PATCH` — Teilupdates werden bewusst nicht angeboten, um Validation und Audit zu vereinfachen.
+
+### Rezept-Repräsentation
+
+Jede Antwort, die ein Rezept enthält, hat folgende Form:
+
+```json
+{
+  "id": 42,
+  "lastChanged": "2026-05-01T12:34:56.789Z",
+  "name": "Pommes",
+  "program": "AIRFRY",
+  "fach": "UNTEN",
+  "temperatureCelsius": 200,
+  "durationMinutes": 18,
+  "additionalNotes": "Halbzeit schütteln"
+}
+```
+
+Beim `POST` und `PUT` werden `id` und `lastChanged` vom Backend gesetzt; vom Client gesendete Werte für diese Felder werden ignoriert. `additionalNotes` ist optional; alle anderen Felder sind Pflicht.
+
+### Endpunkte
+
+| Methode | Pfad | Zweck | Erfolgsstatus |
+|---|---|---|---|
+| `GET` | `/api/v1/recipes` | Liste mit Pagination, Sortierung, Filtern | `200 OK` |
+| `POST` | `/api/v1/recipes` | Neues Rezept anlegen | `201 Created` mit `Location`-Header |
+| `GET` | `/api/v1/recipes/{id}` | Einzelnes Rezept | `200 OK` |
+| `PUT` | `/api/v1/recipes/{id}` | Rezept vollständig ersetzen | `200 OK` |
+| `DELETE` | `/api/v1/recipes/{id}` | Rezept löschen | `204 No Content` |
+
+### Listen-Endpunkt: Query-Parameter
+
+| Parameter | Typ | Default | Beschreibung |
+|---|---|---|---|
+| `page` | Integer ≥ 1 | `1` | 1-basierte Seitennummer |
+| `pageSize` | Integer 1–100 | `20` | Anzahl Einträge pro Seite |
+| `sortBy` | `name` \| `lastChanged` | `lastChanged` | Sortierfeld |
+| `order` | `asc` \| `desc` | `desc` | Sortierrichtung |
+| `q` | Text, max. 200 Zeichen | — | Volltextsuche, case-insensitiv, Substring-Match auf `name` und `additionalNotes` |
+| `program` | Enum | — | Filter auf Programm |
+| `durationMin` | Integer 5–999 | — | Untergrenze Dauer (inklusive) |
+| `durationMax` | Integer 5–999 | — | Obergrenze Dauer (inklusive) |
+
+Mehrere Filter werden mit `AND` verknüpft. Antwortformat:
+
+```json
+{
+  "items": [ /* Rezepte */ ],
+  "page": 1,
+  "pageSize": 20,
+  "total": 137
+}
+```
+
+`total` zählt alle Treffer der angewendeten Filter, nicht nur die Treffer auf der aktuellen Seite. Die Sortierung muss deterministisch sein; bei Gleichstand im primären Sortierfeld wird sekundär nach `id desc` sortiert.
+
+### Validation
+
+Eingaben werden gegen das TypeBox-Schema geprüft, bevor Geschäftslogik läuft. Verstöße führen zu `400 Bad Request` im RFC-9457-Format mit feldspezifischen Details.
+
+* `name`: 1–200 Zeichen nach Trim. Reine Whitespace-Eingabe ist ungültig.
+* `program`, `fach`: Wert muss exakt einem Enum-Eintrag entsprechen (Großbuchstaben).
+* `temperatureCelsius`: Integer, 30–250.
+* `durationMinutes`: Integer, 5–999.
+* `additionalNotes`: optional, 0–4096 Zeichen.
+
+Unbekannte Properties im Request-Body führen zu `400 Bad Request` (`additionalProperties: false` im Schema).
+
+### Fehler-Payload-Format
+
+Fehlerantworten folgen **RFC 9457 (Problem Details for HTTP APIs)** und werden mit Content-Type `application/problem+json` ausgeliefert. Die Felder `title` (kurze Bezeichnung) und `detail` (End-User-Text) sind **deutsch**, das Feld `type` (URI-Slug) ist **englisch** und stabil — es eignet sich als Test-Anker und wird nicht lokalisiert.
+
+```json
+{
+  "type": "https://knusperkiste.local/problems/validation-failed",
+  "title": "Eingabe ungültig",
+  "status": 400,
+  "detail": "Die Temperatur muss zwischen 30 und 250 °C liegen.",
+  "instance": "/api/v1/recipes",
+  "errors": [
+    { "path": "/temperatureCelsius", "message": "Wert 280 liegt außerhalb des erlaubten Bereichs 30–250." }
+  ]
+}
+```
+
+Definierte Problem-Typen:
+
+| `type` (URI-Slug) | HTTP-Status | Bedeutung |
+|---|---|---|
+| `validation-failed` | `400` | Eingabe verstößt gegen Schema oder Wertebereich |
+| `recipe-not-found` | `404` | Rezept mit angegebener `id` existiert nicht |
+| `method-not-allowed` | `405` | HTTP-Methode auf existierender Route nicht erlaubt |
+| `unsupported-media-type` | `415` | Request hat falschen Content-Type |
+| `payload-too-large` | `413` | Body überschreitet Größenlimit |
+| `database-unavailable` | `503` | Datenbank nicht erreichbar (siehe Persistenz-Sektion); zusätzlich `Retry-After`-Header |
+| `internal-error` | `500` | Unerwarteter Fehler; `detail` darf keine internen Details preisgeben |
+
+Weitere Problem-Typen werden bei Bedarf hier ergänzt.
+
+### Health-Endpoints
+
+Die Probes liegen außerhalb des `/api/v1`-Präfix, weil sie nicht versioniert werden:
+
+* `GET /livez` — gibt `200 OK` mit Body `{"status":"alive"}` zurück, solange der Prozess läuft. Hängt **nicht** von der DB ab.
+* `GET /readyz` — gibt `200 OK` mit Body `{"status":"ready"}`, sobald Migrations durchgelaufen sind und die DB erreichbar ist. Andernfalls `503 Service Unavailable` mit Problem-Details `database-unavailable` und `Retry-After`-Header.
+
+Beide Endpunkte werden nicht im Access-Log protokolliert, um Logvolumen niedrig zu halten.
+
+### OpenAPI
+
+Aus den Fastify-Schemata wird automatisch ein OpenAPI-3.1-Dokument generiert:
+
+* `GET /openapi.json` — maschinenlesbares Dokument.
+* `GET /docs` — interaktive Swagger-UI.
+
+Beide Endpunkte sind in jeder Umgebung erreichbar (Heimnetz-Betrieb, keine Auth). Bei zukünftigem Internet-Betrieb müssen sie hinter Auth gestellt werden.
 
 ## Konfiguration & Secrets
 
