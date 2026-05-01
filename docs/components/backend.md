@@ -50,30 +50,54 @@ Der Code für das Backend liegt im Repository im Verzeichnis `backend/`.
 
 ## Persistenz
 
-Die Rezepte werden in einer MariaDB gespeichert. Zugangsdaten wie Username, Passwort, Server, Datenbankname oder Connectionstrings werden über Umgebungsvariablen zur Verfügung gestellt.
+Die Rezepte werden in einer **MariaDB** gespeichert. Zugangsdaten (Username, Passwort, Host, Port, Datenbankname) bzw. eine vollständige Connection-URL werden über Environment-Variablen bereitgestellt (Konkretisierung der ENV-Namen siehe Sektion „Konfiguration & Secrets").
+
+* **Charset / Collation:** Tabellen werden mit `utf8mb4` und Collation `utf8mb4_unicode_ci` angelegt. Diese Wahl ist Pflicht — Umlaute in Rezeptnamen und Zusatzangaben müssen verlustfrei gespeichert und case-insensitiv durchsuchbar sein.
+* **Connection Pool:** Größe und Timeouts werden über ENV konfiguriert. Defaults werden bei der Implementierung festgelegt und in dieser Datei nachgetragen.
 
 ### Entity Beschreibung
 
 Ein Rezept besteht aus folgenden Teilen:
 
-1. id (Primärschlüssel, auto increment)
-2. Last Changed (Zeitstempel mit dem Zeitpunkt, wann das Entity angelegt oder zuletzt bearbeitet wurde)
-3. Rezeptname (Text mit einer Länge zwischen 0 und 200 Zeichen)
-4. Programm (Enum mit den möglichen Werten AIRFRY, ROAST, BAKE, GRILL, REHEAT, DRY oder PROOF)
-5. Fach (Enum mit den möglichen Werten OBEN, UNTEN oder EGAL)
-6. Temperatur in ° Celsius (Maximal dreistelliger, positiver Integer im Wertebereich 30-250)
-7. Dauer in Minuten (Maximal dreistelliger, positiver Integer im Wertebereich 5-60)
-8. Zusätzliche Angaben (Text mit einer Länge von bis zu 4096 Zeichen)
+1. **id** — Primärschlüssel, `BIGINT UNSIGNED AUTO_INCREMENT`.
+2. **lastChanged** — Zeitstempel mit dem Zeitpunkt, wann das Entity angelegt oder zuletzt bearbeitet wurde. Wird vom Backend bei jedem `INSERT` / `UPDATE` automatisch gesetzt.
+3. **Rezeptname** — Text, Länge nach Trim 1–200 Zeichen. Ein leerer oder nur aus Whitespace bestehender Name ist ungültig.
+4. **Programm** — Enum mit den möglichen Werten `AIRFRY`, `ROAST`, `BAKE`, `GRILL`, `REHEAT`, `DRY` oder `PROOF`.
+5. **Fach** — Enum mit den möglichen Werten `OBEN`, `UNTEN` oder `EGAL`.
+6. **Temperatur in °Celsius** — Integer, Wertebereich 30–250.
+7. **Dauer in Minuten** — Integer, Wertebereich 5–999. Der weite Bereich ist Absicht und deckt langlaufende Programme wie `DRY` und Niedrigtemperatur-Garen ab.
+8. **Zusätzliche Angaben** — Text, Länge bis 4096 Zeichen.
 
-Alle Felder außer "Zusätzliche Angaben" sind Pflichtfelder.
+Alle Felder außer „Zusätzliche Angaben" sind Pflichtfelder. Es gibt keine Eindeutigkeitsbedingung auf dem Rezeptnamen — gleiche Namen sind erlaubt.
 
 ### Migrations
 
-Das Backend prüft beim Start, ob die Tabellen in der Datenbank vorhanden sind und legt sie an, falls sie fehlen.
+Schemaänderungen werden ausschließlich über **drizzle-kit** verwaltet:
+
+* Schema-Definitionen liegen unter `backend/src/db/schema/`.
+* `pnpm db:generate` erzeugt versionierte SQL-Migrations unter `backend/drizzle/`. Diese Migrations sind Teil des Repositories und werden im Code-Review mitgeprüft.
+* Beim Start des Backend-Containers werden alle ausstehenden Migrations automatisch angewendet, **bevor** der HTTP-Server Anfragen annimmt. Drizzle führt Buch in der Tabelle `__drizzle_migrations`.
+* Schlägt eine Migration fehl, beendet sich der Container mit Exit-Code ≠ 0. Kubernetes startet ihn neu; dieselbe Migration wird beim nächsten Versuch erneut probiert. Eine teilweise angewandte Migration darf nicht zu einem stillen Weiterstart führen.
 
 ### Verhalten bei Nichterreichbarkeit der Datenbank
 
-Sollte die Datenbank beim Start oder im laufenden Betrieb nicht verfügbar sein, so darf die Backend Applikation nicht crashen, sondern soll in einer Rertry Loop eine Minute warten und testen, ob die Datenbank wieder verfügbar ist.
+#### Beim Start
+
+Ist die Datenbank beim Container-Start nicht erreichbar, beendet sich das Backend **nicht sofort**. Es wartet in einer Retry-Schleife mit **Exponential Backoff**, beginnend bei 1 s und gedeckelt bei 60 s zwischen den Versuchen. Es gibt kein hartes Limit der Versuchsanzahl — der Container bleibt im Startup-Zustand, bis die DB erreichbar ist.
+
+#### Im laufenden Betrieb
+
+Geht die Verbindung im Betrieb verloren, gilt:
+
+* Der Prozess crasht nicht. Reconnects werden mit derselben Backoff-Strategie versucht (1 s, 2 s, 4 s, …, max. 60 s).
+* Eingehende HTTP-Anfragen, die DB-Zugriff benötigen, werden mit **`503 Service Unavailable`** beantwortet. Der Response trägt einen `Retry-After`-Header in Sekunden, der dem aktuellen Backoff-Intervall entspricht.
+* Anfragen ohne DB-Zugriff (z. B. Liveness-Probe) bleiben unbeeinträchtigt.
+
+#### Kubernetes-Probes
+
+* **Liveness-Probe** bleibt grün, solange der Prozess läuft und sein HTTP-Server antwortet. Eine fehlende DB-Verbindung führt **nicht** zu einem Pod-Restart — sonst entstehen Restart-Schleifen, die die DB-Erholung nicht beschleunigen.
+* **Readiness-Probe** wird auf **NOT READY** gesetzt, sobald die DB nicht erreichbar ist. Damit nimmt Kubernetes den Pod aus den Service-Endpoints; sobald die DB wieder antwortet, wird der Pod automatisch wieder eingeschwenkt.
+* Konkrete Endpunkt-Pfade werden in der API-Sektion festgelegt.
 
 ## API
 
