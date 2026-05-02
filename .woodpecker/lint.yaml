@@ -12,7 +12,10 @@
 #   - docs/components/woodpecker-workflow.md (Parallelitaet, Coverage-Gates)
 
 when:
-  - event: [push, tag, pull_request, manual]
+  - event: [push, tag, pull_request]
+    path:
+      exclude: ['**/*.md']
+  - event: manual
 
 # A MariaDB service container is provided so that backend-test-coverage can run
 # its integration tests without requiring a Docker daemon (Testcontainers does

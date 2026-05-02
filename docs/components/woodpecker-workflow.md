@@ -58,13 +58,19 @@ Jede der vier Pipelines hat denselben Top-Level-Trigger:
 
 ```yaml
 when:
-  - event: [push, tag, pull_request, manual]
+  - event: [push, tag, pull_request]
+    path:
+      exclude: ['**/*.md']
+  - event: manual
 ```
+
+Pipelines werden **übersprungen**, wenn ein Commit ausschließlich Markdown-Dateien (`*.md`) ändert. `manual`-Triggers laufen immer (kein Path-Filter).
 
 Verhalten je Event:
 
 | Event | Branch / Ref | lint | openapi-check | build-images | chart |
 |---|---|---|---|---|---|
+| `push` (nur `*.md`) | beliebig | ⏭️ skip | ⏭️ skip | ⏭️ skip | ⏭️ skip |
 | `pull_request` | beliebig | ✅ | ✅ | Build-only (kein Push), Scan/SBOM aus | Package-only (kein Push) |
 | `push` | non-main | ✅ | ✅ | Build-only (kein Push), Scan/SBOM aus | Package-only (kein Push) |
 | `push` | `main` | ✅ | ✅ | Build + **Push** `<sha7>,latest` + Trivy + SBOM-Attach | Chart.appVersion=`<sha7>` + **Push** OCI |

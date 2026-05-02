@@ -20,7 +20,10 @@
 # SBOM: syft + cosign attach (only when push succeeded).
 
 when:
-  - event: [push, tag, pull_request, manual]
+  - event: [push, tag, pull_request]
+    path:
+      exclude: ['**/*.md']
+  - event: manual
 
 depends_on:
   - lint

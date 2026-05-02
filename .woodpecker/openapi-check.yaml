@@ -13,7 +13,10 @@
 #   - docs/components/woodpecker-workflow.md (OpenAPI Drift-Check)
 
 when:
-  - event: [push, tag, pull_request, manual]
+  - event: [push, tag, pull_request]
+    path:
+      exclude: ['**/*.md']
+  - event: manual
 
 services:
   mariadb:
