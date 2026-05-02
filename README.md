@@ -28,11 +28,11 @@ KnusperKiste besteht aus vier Komponenten. Jede Komponente hat ein eigenes, **no
 │       ├── web-frontend.md
 │       ├── helm-chart.md
 │       └── woodpecker-workflow.md
-├── backend/                     # Backend-Quelle (geplant)
-├── frontend/                    # Frontend-Quelle (geplant)
+├── backend/                     # Backend-Quelle
+├── frontend/                    # Frontend-Quelle
 ├── charts/                      # Helm Chart (geplant)
 ├── scripts/ci/                  # CI-Helperskripte (geplant)
-└── .woodpecker/                 # Woodpecker CI Pipelines (geplant)
+└── .woodpecker/                 # Woodpecker CI Pipelines
 ```
 
 ## Voraussetzungen
@@ -42,26 +42,25 @@ KnusperKiste besteht aus vier Komponenten. Jede Komponente hat ein eigenes, **no
 - **MariaDB 10.6+** (lokal oder per Docker)
 - Für Helm-Deployment: **Helm 3.10+**, **kubectl**, **Docker**
 
-## Quickstart (geplant)
+## Quickstart
 
-> **Hinweis:** Die Komponenten sind noch nicht implementiert. Die folgenden Befehle dokumentieren den geplanten Workflow und werden nach der Implementierung funktionieren.
-
-### 1. Abhängigkeiten installieren
-
-```bash
-pnpm install
-```
-
-### 2. Datenbank starten
+### 1. Datenbank starten
 
 ```bash
 docker run -d --name knusperkiste-db \
   -e MYSQL_ROOT_PASSWORD=root \
   -e MYSQL_DATABASE=knusperkiste \
-  -e MYSQL_USER=knusper \
-  -e MYSQL_PASSWORD=knusper \
+  -e MYSQL_USER=knusperkiste \
+  -e MYSQL_PASSWORD=knusperpass \
   -p 3306:3306 \
-  mariadb:10.6
+  mariadb:11
+```
+
+### 2. Backend konfigurieren
+
+```bash
+cp backend/.env.example backend/.env
+# Bearbeite backend/.env und setze KK_DB_PASSWORD=knusperpass
 ```
 
 ### 3. Backend starten
@@ -71,7 +70,7 @@ cd backend
 pnpm dev
 ```
 
-Das Backend ist unter `http://localhost:3000` erreichbar.
+Das Backend ist unter `http://localhost:3000` erreichbar. Health-Check: `GET /readyz`.
 
 ### 4. Frontend starten
 
@@ -80,14 +79,17 @@ cd frontend
 pnpm dev
 ```
 
-Das Frontend ist unter `http://localhost:5173` erreichbar.
+Das Frontend ist unter `http://localhost:5173` erreichbar und verbindet sich mit dem Backend.
 
 ### Tests, Lint, Typecheck
 
 ```bash
-pnpm test        # Alle Tests mit Coverage (>95% erforderlich)
-pnpm lint        # ESLint + Prettier
-pnpm typecheck   # tsc --noEmit
+# Pro Komponente:
+cd backend && pnpm test:coverage   # Tests mit Coverage-Gate (≥95%)
+cd frontend && pnpm test:coverage
+
+pnpm lint        # ESLint + Prettier (pro Komponente)
+pnpm typecheck   # tsc --noEmit (pro Komponente)
 ```
 
 ## Regeln für die Entwicklung
