@@ -17,10 +17,10 @@
 #               -> chart artifact: oci://git.k8s.risthaus.casa/risthauscasa/knusperkiste
 
 when:
-  - event: [push, tag, pull_request, manual]
-
-skip:
-  - '**/*.md'
+  - event: [push, tag, pull_request]
+    path:
+      exclude: ['**/*.md']
+  - event: manual
 
 depends_on:
   - lint
