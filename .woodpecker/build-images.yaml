@@ -49,12 +49,20 @@ steps:
         --branch "${CI_COMMIT_BRANCH:-}"
         --sha "$CI_COMMIT_SHA"
         > .ci/tags.csv 2> .ci/push.env
+      # The docker-buildx plugin's tags_file expects one tag per line. Despite
+      # what the plugin docs claim, comma-separation is NOT supported (see
+      # plugin/impl.go: strings.Split(..., "\n")). The CSV form is kept for
+      # the env file consumed by trivy/sbom (cut -d',' -f1), but the plugin
+      # gets a newline-separated copy.
+      - tr ',' '\n' < .ci/tags.csv > .ci/tags.txt
       # Emit a tiny env file other steps source. Format:
       #   IMAGE_TAGS=<csv>
       #   PUSH=<true|false>
       - echo "IMAGE_TAGS=$(cat .ci/tags.csv)" > .ci/image-tags.env
       - cat .ci/push.env >> .ci/image-tags.env
       - cat .ci/image-tags.env
+      - echo "--- tags.txt (newline-separated, for plugin) ---"
+      - cat .ci/tags.txt
     depends_on: []
 
   # ---------------------------------------------------------------------
@@ -68,7 +76,7 @@ steps:
       dockerfile: backend/Dockerfile
       context: backend
       platforms: linux/amd64
-      tags_file: .ci/tags.csv
+      tags_file: .ci/tags.txt
       # Push gated by the per-event 'when' block below; PRs and non-main
       # pushes use the build-only sibling step (no registry login).
       # Username is the Forgejo repo owner (public, not a secret); the
@@ -93,7 +101,7 @@ steps:
       dockerfile: backend/Dockerfile
       context: backend
       platforms: linux/amd64
-      tags_file: .ci/tags.csv
+      tags_file: .ci/tags.txt
       dry_run: true
     when:
       - event: pull_request
@@ -113,7 +121,7 @@ steps:
       dockerfile: frontend/Dockerfile
       context: frontend
       platforms: linux/amd64
-      tags_file: .ci/tags.csv
+      tags_file: .ci/tags.txt
       username: ${CI_REPO_OWNER}
       password:
         from_secret: FORGEJO_PACKAGE_REGISTRY_TOKEN
@@ -131,7 +139,7 @@ steps:
       dockerfile: frontend/Dockerfile
       context: frontend
       platforms: linux/amd64
-      tags_file: .ci/tags.csv
+      tags_file: .ci/tags.txt
       dry_run: true
     when:
       - event: pull_request

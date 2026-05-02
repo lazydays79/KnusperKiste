@@ -156,6 +156,20 @@ Image-Pfade (fest verdrahtet im Workflow):
 * Backend: `git.k8s.risthaus.casa/risthauscasa/knusperkiste-backend`
 * Frontend: `git.k8s.risthaus.casa/risthauscasa/knusperkiste-frontend`
 
+### Tag-Dateiformate im Workflow
+
+Der `compute-tags`-Step persistiert die Tag-Liste in zwei Formaten:
+
+* `.ci/tags.csv` — kommagetrennt (`<tag1>,<tag2>`); diese Form ist
+  Bats-getestet und wird von Trivy- und SBOM-Steps via `cut -d',' -f1`
+  konsumiert (primärer Tag für Pull/Pin).
+* `.ci/tags.txt` — newlinegetrennt (ein Tag pro Zeile); wird vom
+  `woodpeckerci/plugin-docker-buildx` als `tags_file` genutzt. Das
+  Plugin parst trotz seiner Doku-Aussage ausschließlich `\n` als
+  Separator (siehe Plugin-Source `plugin/impl.go`,
+  `strings.Split(..., "\n")`); ein CSV-File würde als ein einziger
+  Tag-String geparst und liefert dann `invalid reference format`.
+
 ## Image-Build
 
 * **Tool:** Plugin `woodpeckerci/plugin-docker-buildx:5.2.0`. Es baut, taggt und pusht in einem Schritt.
