@@ -66,14 +66,20 @@ export type AppEnv = Static<typeof EnvSchema>;
 /**
  * Parse and validate process environment.
  *
- * @param input Either `process.env` or a custom record (testing).
+ * @param input Either `process.env` or a custom record (testing). When an
+ *   explicit record is passed, only that record is validated — `process.env`
+ *   is *not* merged in. This keeps tests deterministic regardless of which
+ *   `KK_*` variables happen to exist in the surrounding shell (e.g. the CI
+ *   step that hands the test runner database credentials).
  * @returns A frozen, validated configuration object.
  * @throws The Ajv-style validation error from `env-schema` when invalid.
  */
-export function loadEnv(input: NodeJS.ProcessEnv = process.env): AppEnv {
+export function loadEnv(input?: NodeJS.ProcessEnv): AppEnv {
+  const useProcessEnv = input === undefined;
   const parsed = envSchema<AppEnv>({
     schema: EnvSchema,
-    data: input,
+    data: useProcessEnv ? process.env : input,
+    env: useProcessEnv,
     dotenv: false,
   });
   return Object.freeze(parsed);

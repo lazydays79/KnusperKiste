@@ -10,36 +10,71 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { DrizzleRecipeRepository } from '../../src/db/recipe-repository.js';
 
 /**
- * Integration tests for the real Drizzle repository. They boot a
- * MariaDB via Testcontainers and exercise the full SQL path: CRUD,
- * pagination, sort tie-break, filter combinations, charset round-trip
- * for Umlauts.
+ * Integration tests for the real Drizzle repository. They exercise the
+ * full SQL path: CRUD, pagination, sort tie-break, filter combinations,
+ * charset round-trip for Umlauts.
+ *
+ * Two execution modes (selected by environment):
+ *
+ *  1. **Externally provided MariaDB** — when KK_DB_HOST is set, the test
+ *     connects to that database directly. This is what CI uses: the
+ *     pipeline supplies a `mariadb:11` service container alongside the
+ *     test step (see .woodpecker/lint.yaml -> backend-test-coverage),
+ *     and Testcontainers is not invoked at all.
+ *
+ *  2. **Testcontainers** — when KK_DB_HOST is unset (typical local
+ *     developer flow), a fresh MariaDB is started via
+ *     `@testcontainers/mariadb`. This requires a Docker daemon on the
+ *     host.
+ *
+ * Both modes share the rest of the test body unchanged.
  */
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_FOLDER = path.resolve(HERE, '..', '..', 'drizzle');
 
-let container: StartedMariaDbContainer;
+let container: StartedMariaDbContainer | undefined;
 let db: Database;
 let repo: DrizzleRecipeRepository;
 
 beforeAll(async () => {
-  container = await new MariaDbContainer('mariadb:11.4')
-    .withDatabase('knusperkiste')
-    .withUsername('kk')
-    .withUserPassword('kkpass')
-    .start();
+  let dbHost: string;
+  let dbPort: number;
+  let dbName: string;
+  let dbUser: string;
+  let dbPassword: string;
+
+  if (process.env.KK_DB_HOST) {
+    // CI mode: external MariaDB (e.g. Woodpecker service container).
+    dbHost = process.env.KK_DB_HOST;
+    dbPort = Number(process.env.KK_DB_PORT ?? 3306);
+    dbName = process.env.KK_DB_NAME ?? 'knusperkiste';
+    dbUser = process.env.KK_DB_USER ?? 'kk';
+    dbPassword = process.env.KK_DB_PASSWORD ?? 'kkpass';
+  } else {
+    // Local-developer mode: spin up a Testcontainers MariaDB.
+    container = await new MariaDbContainer('mariadb:11.4')
+      .withDatabase('knusperkiste')
+      .withUsername('kk')
+      .withUserPassword('kkpass')
+      .start();
+    dbHost = container.getHost();
+    dbPort = container.getPort();
+    dbName = container.getDatabase();
+    dbUser = container.getUsername();
+    dbPassword = container.getUserPassword();
+  }
 
   const env: AppEnv = Object.freeze({
     KK_PORT: 3000,
     KK_HOST: '0.0.0.0',
     KK_LOG_LEVEL: 'fatal',
     KK_HTTP_BODY_LIMIT_BYTES: 1_048_576,
-    KK_DB_HOST: container.getHost(),
-    KK_DB_PORT: container.getPort(),
-    KK_DB_NAME: container.getDatabase(),
-    KK_DB_USER: container.getUsername(),
-    KK_DB_PASSWORD: container.getUserPassword(),
+    KK_DB_HOST: dbHost,
+    KK_DB_PORT: dbPort,
+    KK_DB_NAME: dbName,
+    KK_DB_USER: dbUser,
+    KK_DB_PASSWORD: dbPassword,
     KK_DB_POOL_MIN: 1,
     KK_DB_POOL_MAX: 4,
     KK_DB_CONNECT_TIMEOUT_MS: 10_000,
@@ -55,8 +90,12 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  await closeDatabase(db);
-  await container.stop();
+  if (db) {
+    await closeDatabase(db);
+  }
+  if (container) {
+    await container.stop();
+  }
 });
 
 beforeEach(async () => {

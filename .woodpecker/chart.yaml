@@ -40,7 +40,7 @@ steps:
     depends_on: []
 
   helm-package:
-    image: alpine/helm:3.16.3
+    image: alpine/helm:3.19.0
     commands:
       - mkdir -p .ci/dist
       - helm package charts/knusperkiste -d .ci/dist
@@ -48,7 +48,7 @@ steps:
     depends_on: [set-versions]
 
   helm-push:
-    image: alpine/helm:3.16.3
+    image: alpine/helm:3.19.0
     commands:
       - >
         echo "$FORGEJO_PACKAGE_REGISTRY_TOKEN" |
