@@ -13,6 +13,7 @@ services:
       KK_DB_USER: knusperkiste
       KK_DB_PASSWORD: knusperpass
       NODE_ENV: development
+      CI: "true"
     ports:
       - "3000:3000"
       - "5173:5173"
