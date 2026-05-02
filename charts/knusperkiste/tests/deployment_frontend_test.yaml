@@ -113,6 +113,16 @@ tests:
       - equal:
           path: spec.template.spec.securityContext.seccompProfile.type
           value: RuntimeDefault
+      # helm-chart.md §Pod-Sicherheit: web-frontend.md §Container-Image
+      # declares UID/GID 101 (the 'nginx' user from nginx:alpine). The
+      # numeric IDs are required because Kubernetes runAsNonRoot cannot
+      # validate the named USER directive in the image at admission time.
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 101
+      - equal:
+          path: spec.template.spec.securityContext.runAsGroup
+          value: 101
 
   - it: helm-chart.md §Pod-Sicherheit - default container security context
     asserts:

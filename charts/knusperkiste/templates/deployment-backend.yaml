@@ -12,8 +12,17 @@ Spec references throughout (see docs/components/helm-chart.md):
 - §Pod-Sicherheit: runAsNonRoot, seccomp RuntimeDefault, readOnlyRootFilesystem,
   allowPrivilegeEscalation=false, capabilities drop ALL.
 */ -}}
+{{- /*
+  Backend image is built FROM node:22-alpine and switches to USER node
+  (UID 1000, GID 1000). Kubernetes runAsNonRoot rejects the named user at
+  admission time ("image has non-numeric user (node), cannot verify user
+  is non-root"), so we pin the numeric IDs explicitly. See helm-chart.md
+  §Pod-Sicherheit and backend.md §Container-Image.
+*/ -}}
 {{- $defaultPodSecurityContext := dict
   "runAsNonRoot" true
+  "runAsUser" 1000
+  "runAsGroup" 1000
   "seccompProfile" (dict "type" "RuntimeDefault")
 -}}
 {{- $defaultContainerSecurityContext := dict

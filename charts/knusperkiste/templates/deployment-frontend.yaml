@@ -7,8 +7,16 @@ Spec references throughout (see docs/components/helm-chart.md):
   on /var/cache/nginx and /var/run because readOnlyRootFilesystem=true and
   nginx writes temp files / its PID there.
 */ -}}
+{{- /*
+  Frontend image is built FROM nginx:alpine and runs as USER nginx
+  (UID 101, GID 101). Kubernetes runAsNonRoot rejects the named user at
+  admission time, so we pin the numeric IDs explicitly. See
+  helm-chart.md §Pod-Sicherheit and web-frontend.md §Container-Image.
+*/ -}}
 {{- $defaultPodSecurityContext := dict
   "runAsNonRoot" true
+  "runAsUser" 101
+  "runAsGroup" 101
   "seccompProfile" (dict "type" "RuntimeDefault")
 -}}
 {{- $defaultContainerSecurityContext := dict

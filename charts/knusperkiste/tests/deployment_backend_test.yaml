@@ -195,6 +195,16 @@ tests:
       - equal:
           path: spec.template.spec.securityContext.seccompProfile.type
           value: RuntimeDefault
+      # helm-chart.md §Pod-Sicherheit: backend.md §Container-Image declares
+      # UID/GID 1000 (the 'node' user from node:22-alpine). The numeric IDs
+      # are required because Kubernetes runAsNonRoot cannot validate the
+      # named USER directive in the image at admission time.
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.securityContext.runAsGroup
+          value: 1000
 
   - it: helm-chart.md §Pod-Sicherheit - default container security context
     asserts:
