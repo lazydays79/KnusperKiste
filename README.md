@@ -39,15 +39,35 @@ KnusperKiste besteht aus vier Komponenten. Jede Komponente hat ein eigenes, **no
 
 - **Node.js 22 LTS**
 - **pnpm** (Paketmanager)
-- **MariaDB 10.6+** (lokal oder per Docker)
+- **Podman** (für die lokale Datenbank)
 - Für Helm-Deployment: **Helm 3.10+**, **kubectl**, **Docker**
 
 ## Quickstart
 
-### 1. Datenbank starten
+### Empfohlener Weg: `dev-start.sh`
+
+Das Script `dev-start.sh` startet die komplette lokale Entwicklungsumgebung auf einen Schlag:
 
 ```bash
-docker run -d --name knusperkiste-db \
+./dev-start.sh
+```
+
+Es führt nacheinander aus:
+
+1. **MariaDB** in einem Podman-Container (`knusperkiste-db`), oder nutzt einen bestehenden
+2. **Backend** (`pnpm dev`), wartet auf `/readyz`
+3. **Frontend** (`pnpm dev`), Vite-Proxy leitet `/api` automatisch an `localhost:3000`
+
+Bei **Strg+C** werden alle Dienste sauber beendet.
+
+### Manueller Weg
+
+Wer die Schritte einzeln ausführen möchte:
+
+#### 1. Datenbank starten
+
+```bash
+podman run -d --name knusperkiste-db \
   -e MYSQL_ROOT_PASSWORD=root \
   -e MYSQL_DATABASE=knusperkiste \
   -e MYSQL_USER=knusperkiste \
@@ -56,14 +76,14 @@ docker run -d --name knusperkiste-db \
   mariadb:11
 ```
 
-### 2. Backend konfigurieren
+#### 2. Backend konfigurieren
 
 ```bash
 cp backend/.env.example backend/.env
 # Bearbeite backend/.env und setze KK_DB_PASSWORD=knusperpass
 ```
 
-### 3. Backend starten
+#### 3. Backend starten
 
 ```bash
 cd backend
@@ -72,14 +92,14 @@ pnpm dev
 
 Das Backend ist unter `http://localhost:3000` erreichbar. Health-Check: `GET /readyz`.
 
-### 4. Frontend starten
+#### 4. Frontend starten
 
 ```bash
 cd frontend
 pnpm dev
 ```
 
-Das Frontend ist unter `http://localhost:5173` erreichbar und verbindet sich mit dem Backend.
+Das Frontend ist unter `http://localhost:5173` erreichbar und verbindet sich über den Vite-Proxy mit dem Backend.
 
 ### Tests, Lint, Typecheck
 
