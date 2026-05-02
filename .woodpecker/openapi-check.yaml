@@ -31,7 +31,9 @@ steps:
     image: node:22-alpine
     commands:
       - corepack enable
-      - corepack prepare pnpm@latest --activate
+      # See lint.yaml: pnpm 'latest' is non-reproducible and pnpm 11+ breaks on
+      # ignored builds; pin to the version the first green CI run used.
+      - corepack prepare pnpm@10.33.2 --activate
       - cd backend && pnpm install --frozen-lockfile
       - cd ../frontend && pnpm install --frozen-lockfile
     depends_on: []
@@ -41,6 +43,7 @@ steps:
     directory: backend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm run build
     depends_on: [install]
 
@@ -58,6 +61,7 @@ steps:
     commands:
       - apk add --no-cache curl
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       # Start backend in background; it applies migrations and binds on :3000.
       - cd backend
       - node dist/server.js &
@@ -87,6 +91,7 @@ steps:
     directory: frontend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm api:generate
     depends_on: [fetch-openapi]
 

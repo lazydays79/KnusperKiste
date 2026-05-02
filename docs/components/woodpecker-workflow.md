@@ -251,7 +251,7 @@ Hart erzwungen:
 * **Lint.** Backend, Frontend und Chart-Lint scheitern bei jedem Lint-Verstoß.
 * **Typecheck.** Backend und Frontend.
 * **Coverage.** Backend und Frontend nutzen `pnpm test:coverage`, das per `coverage.thresholds` in den jeweiligen `vitest.config.ts` ≥ 95 % Line- und Branch-Coverage erzwingt — der Befehl exit ≠ 0, sobald die Schwelle unterschritten wird. Keine separate CI-Logik nötig.
-* **Helm-Unittest.** `helm unittest charts/knusperkiste` (Plugin `helm-unittest 1.0.3`) muss alle Test-Suites grün haben.
+* **Helm-Unittest.** `helm unittest charts/knusperkiste` (Plugin `helm-unittest 1.0.3`) muss alle Test-Suites grün haben. Das Plugin-Tag `1.0.3` ist auf Docker Hub nur in Kombination mit Helm 3.18.6 oder 3.19.0 publiziert; der Workflow zieht `helmunittest/helm-unittest:3.19.0-1.0.3`. Aus diesem Grund laufen `helm-lint`, `helm-package` und `helm-push` ebenfalls auf `alpine/helm:3.19.0` (eine einzige Helm-Version pro Pipeline-Lauf, keine Drift zwischen Lint- und Packaging-Step).
 * **Kubeconform.** Gerenderter Output von `helm template` muss gegen Kubernetes 1.27.0 schemavalidiert sein (`-strict`).
 * **OpenAPI-Drift.** Siehe oben; `git diff --exit-code` ist das Gate.
 * **Bundle-Budget.** `pnpm size` (size-limit) im Frontend; harte Obergrenze ist in `frontend/.size-limit.json` definiert (siehe [web-frontend.md](web-frontend.md), Sektion „Performance & Bundle-Budget").
@@ -296,6 +296,35 @@ Repository-Owner ist öffentlich.
 haben (Container Registry und Helm/OCI Package Registry). Ist dies nicht
 der Fall, scheitern die Push-Steps mit einem 401/403 — beides ist im
 Forgejo-Token-Setup zu prüfen.
+
+## Tooling-Versionen (gepinnt)
+
+Alle Versions-Pins der Workflow-Steps sind hier zentral aufgelistet. Wer
+eine Version ändert, ändert beide Stellen (YAML + diese Tabelle):
+
+| Tool | Version | Image / Quelle | Begründet durch |
+|---|---|---|---|
+| Node.js | 22 (alpine) | `node:22-alpine` | siehe `backend.md` und `web-frontend.md` (Sektion „Container") |
+| pnpm | **`10.33.2`** | aktiviert per `corepack prepare pnpm@10.33.2 --activate` | reproduzierbar (kein `@latest`); pnpm 11 verschärft Behandlung von ignorierten Postinstall-Scripts und ist mit aktuellem Lockfile/Setup nicht ohne weitere Eingriffe nutzbar |
+| Helm | **`3.19.0`** | `alpine/helm:3.19.0` (für `helm-lint`, `helm-package`, `helm-push`) | gleiche Helm-Version in Lint-, Unittest- und Packaging-Pfad → keine Drift |
+| helm-unittest | **`1.0.3`** | `helmunittest/helm-unittest:3.19.0-1.0.3` | Plugin-Tag `1.0.3` ist ausschließlich mit Helm `3.18.6` und `3.19.0` veröffentlicht |
+| kubeconform | **`v0.6.7-alpine`** | `ghcr.io/yannh/kubeconform:v0.6.7-alpine`; das Binary liegt im Image als **`/kubeconform`** und wird per absolutem Pfad aufgerufen (kein `PATH`-Eintrag) | upstream Image-Layout |
+| docker-buildx-Plugin | `5.2.0` | `woodpeckerci/plugin-docker-buildx:5.2.0` | gepinnt in `build-images.yaml` |
+| Trivy | `0.56.2` | `aquasec/trivy:0.56.2` | Reporting-only Scan |
+| syft | `1.18.1` | per `install.sh` aus Anchore-Release | SBOM-Erzeugung |
+| cosign | `2.4.1` | binary-Download aus sigstore-Release | SBOM-Attach |
+| MariaDB (Service) | `11` | `mariadb:11` | OpenAPI-Drift-Check |
+
+### pnpm-Store-Layout
+
+Beide Komponenten (`backend/`, `frontend/`) enthalten ein eigenes
+`.npmrc` mit `store-dir=.pnpm-store`. Der pnpm-Content-Addressable-Store
+liegt damit innerhalb des Workspaces und nicht unter
+`/root/.local/share/pnpm`. Das ist eine Reaktion auf eine sporadische
+`ENOENT: ... mkdir` während `pnpm install --frozen-lockfile` im CI
+(Race zwischen Symlink-Erzeugung und Verzeichnis-Propagierung über
+Volume-Grenzen). `.pnpm-store/` ist in den jeweiligen `.gitignore`
+ausgeschlossen.
 
 ## Lokale Validierung
 

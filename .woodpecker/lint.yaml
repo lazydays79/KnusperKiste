@@ -24,7 +24,11 @@ steps:
     directory: backend
     commands:
       - corepack enable
-      - corepack prepare pnpm@latest --activate
+      # Pin pnpm version: 'latest' resolves at build time and is non-reproducible.
+      # 10.33.2 is the version observed during the first successful CI run; newer
+      # majors (11.x) introduce stricter ignored-builds handling that the lockfile
+      # is not yet adapted for.
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm install --frozen-lockfile
     depends_on: []
 
@@ -33,6 +37,7 @@ steps:
     directory: backend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm lint
     depends_on: [backend-install]
 
@@ -41,6 +46,7 @@ steps:
     directory: backend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm typecheck
     depends_on: [backend-install]
 
@@ -51,6 +57,7 @@ steps:
     directory: backend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm test:coverage
     depends_on: [backend-install]
 
@@ -62,7 +69,7 @@ steps:
     directory: frontend
     commands:
       - corepack enable
-      - corepack prepare pnpm@latest --activate
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm install --frozen-lockfile
     depends_on: []
 
@@ -71,6 +78,7 @@ steps:
     directory: frontend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm lint
     depends_on: [frontend-install]
 
@@ -79,6 +87,7 @@ steps:
     directory: frontend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm typecheck
     depends_on: [frontend-install]
 
@@ -87,6 +96,7 @@ steps:
     directory: frontend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm test:coverage
     depends_on: [frontend-install]
 
@@ -97,6 +107,7 @@ steps:
     directory: frontend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm run build
     depends_on: [frontend-install]
 
@@ -105,6 +116,7 @@ steps:
     directory: frontend
     commands:
       - corepack enable
+      - corepack prepare pnpm@10.33.2 --activate
       - pnpm size
     depends_on: [frontend-build]
 
@@ -124,25 +136,31 @@ steps:
   # Anchors: docs/components/helm-chart.md, sektion 'Tests' und 'Befehle'.
   # ---------------------------------------------------------------------
   helm-lint:
-    image: alpine/helm:3.16.3
+    image: alpine/helm:3.19.0
     commands:
       - helm lint charts/knusperkiste -f charts/knusperkiste/ci/lint-values.yaml
     depends_on: []
 
   helm-unittest:
-    image: helmunittest/helm-unittest:3.16.3-1.0.3
+    # NOTE: helm-unittest plugin tag '1.0.3' is only published with helm 3.18.6
+    # and 3.19.0 (see https://hub.docker.com/r/helmunittest/helm-unittest/tags).
+    # The previously used tag 3.16.3-1.0.3 does not exist on Docker Hub, which
+    # caused the step to fail silently with no log output (image pull error).
+    image: helmunittest/helm-unittest:3.19.0-1.0.3
     commands:
       - helm unittest charts/knusperkiste
     depends_on: []
 
   helm-kubeconform:
     # Renders the chart and validates the output against Kubernetes 1.27 schemas.
-    # Single image carrying both helm and kubeconform.
+    # The kubeconform alpine image ships the binary as /kubeconform (root of '/')
+    # and does NOT add it to PATH; we invoke it by absolute path. Helm is added
+    # via apk on top of the alpine base provided by the image.
     image: ghcr.io/yannh/kubeconform:v0.6.7-alpine
     commands:
       - apk add --no-cache helm
       - >
         helm template knusperkiste charts/knusperkiste
         -f charts/knusperkiste/ci/lint-values.yaml
-        | kubeconform -strict -kubernetes-version 1.27.0 -summary
+        | /kubeconform -strict -kubernetes-version 1.27.0 -summary
     depends_on: []
