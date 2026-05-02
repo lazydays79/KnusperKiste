@@ -59,7 +59,10 @@ steps:
       KK_HOST: "0.0.0.0"
       NODE_ENV: production
     commands:
-      - apk add --no-cache curl
+      # jq is used to pretty-print the fetched openapi document (the backend
+      # serves it minified). The committed copy is human-readable, so the
+      # drift-check would otherwise fail purely on whitespace.
+      - apk add --no-cache curl jq
       - corepack enable
       - corepack prepare pnpm@10.33.2 --activate
       # Start backend in background; it applies migrations and binds on :3000.
@@ -81,7 +84,10 @@ steps:
           fi
           sleep 1
         done
-      - curl -sf http://127.0.0.1:3000/docs/json -o ../frontend/openapi.json
+      # Pretty-print with 2-space indent (matches the committed file's style),
+      # and append a trailing newline (POSIX text-file convention, matches the
+      # committed file).
+      - curl -sf http://127.0.0.1:3000/docs/json | jq --indent 2 . > ../frontend/openapi.json
       - kill $BACKEND_PID || true
       - wait $BACKEND_PID || true
     depends_on: [build-backend]
