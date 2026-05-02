@@ -200,7 +200,7 @@ Patch-Disziplin etabliert haben, wird das Gate scharf geschaltet — die
 Pro gepushtes Image:
 
 1. `syft <image-ref> -o spdx-json=artifacts/sbom-<component>.spdx.json` erzeugt das SBOM im SPDX-JSON-Format.
-2. `cosign attach sbom --sbom <file> --type spdxjson <image-ref>` hängt das SBOM als OCI-Referrer-Artifact ans Image.
+2. `cosign attach sbom --sbom <file> --type spdx <image-ref>` hängt das SBOM als OCI-Referrer-Artifact ans Image. Cosign 2.x kennt als `--type` nur die SBOM-Standard-Namen `spdx`, `cyclonedx` oder `syft` — nicht das Datei-Format. Das von `syft -o spdx-json` erzeugte File ist SPDX im JSON-Encoding, also `--type spdx`.
 
 Der `cosign login`-Schritt nutzt dasselbe `FORGEJO_PACKAGE_REGISTRY_TOKEN`
 mit `${CI_REPO_OWNER}` als Username.
@@ -376,3 +376,4 @@ Diese Datei ist normativ. Die globalen Regeln aus
 * **Smoke-Deploy.** kind-basierter End-to-End-Apply nach dem Chart-Build ist bewusst nicht implementiert. Eine spätere Einführung würde unter `.woodpecker/smoke.yaml` ergänzt und dort die Sequenz `kind cluster create → DB-Mock-Pod → helm install → /readyz, /healthz.txt` durchlaufen.
 * **Pre-Release-Tags.** `v1.4.0-rc1` o. ä. werden derzeit als ungültig abgelehnt. Wenn sie genutzt werden sollen, muss die Validierung in `set-chart-version.sh` und `compute-image-tags.sh` erweitert und hier dokumentiert werden — inklusive Tag-Strategie für `latest` (üblicherweise: kein `latest` auf Pre-Releases).
 * **Forgejo-Artefakt-Upload.** Trivy- und SBOM-Dateien liegen aktuell nur im Workspace. Sobald Forgejo-Artefakt-API genutzt wird, ist hier zu beschreiben, welche Datei wohin hochgeladen wird.
+* **`cosign attach sbom` ist deprecated.** Cosign 2.x markiert `attach sbom` als veraltet und entfernt den Befehl voraussichtlich nach Februar 2024 (siehe `https://github.com/sigstore/cosign/issues/2755`). Ersatz ist `cosign attest --predicate <sbom> --type <spdxjson|cyclonedx>` (mit Signing-Key oder Keyless). Solange wir kein Image-Signing eingeführt haben (siehe vorhergehender Punkt), bleibt `attach sbom` der pragmatische Weg. Wenn `attach sbom` aus einem cosign-Update verschwindet, ist hier auf `cosign attest` umzustellen.
