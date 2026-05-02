@@ -1,5 +1,7 @@
 FROM node:22-alpine
 
+WORKDIR /workspace/app
+
 RUN apk add --no-cache \
     curl \
     mariadb-client \
