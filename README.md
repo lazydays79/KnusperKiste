@@ -1,5 +1,7 @@
 # KnusperKiste
 
+[![status-badge](https://woodpecker.k8s.risthaus.casa/api/badges/30/status.svg?events=push%2Cmanual%2Ccron%2Cdeployment%2Cpull_request_metadata%2Cpull_request_closed%2Cpull_request%2Crelease%2Ctag)](https://woodpecker.k8s.risthaus.casa/repos/30)
+
 Webapplikation zur Verwaltung einfacher Rezepte für eine Heißluftfritteuse / AirFryer.
 
 ## Zweck
