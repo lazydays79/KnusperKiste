@@ -238,9 +238,9 @@ Step-Image (`alpine:3.20` mit `apk add yq`) nachinstalliert.
 ## Helm-Chart-Push
 
 * **Format:** OCI.
-* **Registry:** `oci://git.k8s.risthaus.casa/${CI_REPO_OWNER}` — das vollständige Chart-Artefakt landet damit unter `oci://git.k8s.risthaus.casa/risthauscasa/knusperkiste`.
+* **Registry:** `oci://git.k8s.risthaus.casa/risthauscasa` (Pfad lowercase, hardcoded) — das vollständige Chart-Artefakt landet damit unter `oci://git.k8s.risthaus.casa/risthauscasa/knusperkiste`. Forgejos OCI-Pfad ist case-sensitive; `${CI_REPO_OWNER}` liefert mit `RisthausCasa` Großbuchstaben und ist daher nur als **Login-Username** geeignet (dort akzeptiert Forgejo case-insensitiv), nicht als URL-Bestandteil.
 * **Login:** `helm registry login git.k8s.risthaus.casa --username "$CI_REPO_OWNER" --password-stdin`, mit dem `FORGEJO_PACKAGE_REGISTRY_TOKEN` als Passwort.
-* **Push-Befehl:** `helm push .ci/dist/knusperkiste-*.tgz oci://git.k8s.risthaus.casa/${CI_REPO_OWNER}`. Der `*`-Glob fängt genau eine Datei, weil `helm package` pro Lauf genau ein `.tgz` erzeugt.
+* **Push-Befehl:** `helm push .ci/dist/knusperkiste-*.tgz oci://git.k8s.risthaus.casa/risthauscasa`. Der `*`-Glob fängt genau eine Datei, weil `helm package` pro Lauf genau ein `.tgz` erzeugt.
 
 ## OpenAPI-Drift-Check
 

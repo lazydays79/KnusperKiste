@@ -214,8 +214,13 @@ steps:
         echo "$FORGEJO_PACKAGE_REGISTRY_TOKEN" |
         cosign login git.k8s.risthaus.casa
         --username "$CI_REPO_OWNER" --password-stdin
-      - syft "${CI_BACKEND_REPO}:${PRIMARY_TAG}" -o spdx-json=artifacts/sbom-backend.spdx.json
-      - cosign attach sbom --sbom artifacts/sbom-backend.spdx.json --type spdxjson "${CI_BACKEND_REPO}:${PRIMARY_TAG}"
+      # Use $VAR (unbraced) so the shell expands it; Woodpecker would
+      # eagerly expand ${VAR} at compile time and replace it with an empty
+      # string because CI_BACKEND_REPO and PRIMARY_TAG are not Woodpecker
+      # built-ins (CI_BACKEND_REPO is a step env, PRIMARY_TAG comes from a
+      # previous command in the same step). Same pattern as the trivy step.
+      - syft "$CI_BACKEND_REPO:$PRIMARY_TAG" -o spdx-json=artifacts/sbom-backend.spdx.json
+      - cosign attach sbom --sbom artifacts/sbom-backend.spdx.json --type spdxjson "$CI_BACKEND_REPO:$PRIMARY_TAG"
     environment:
       CI_BACKEND_REPO: *backend_repo
       FORGEJO_PACKAGE_REGISTRY_TOKEN:
@@ -241,8 +246,9 @@ steps:
         echo "$FORGEJO_PACKAGE_REGISTRY_TOKEN" |
         cosign login git.k8s.risthaus.casa
         --username "$CI_REPO_OWNER" --password-stdin
-      - syft "${CI_FRONTEND_REPO}:${PRIMARY_TAG}" -o spdx-json=artifacts/sbom-frontend.spdx.json
-      - cosign attach sbom --sbom artifacts/sbom-frontend.spdx.json --type spdxjson "${CI_FRONTEND_REPO}:${PRIMARY_TAG}"
+      # See sbom-backend for the rationale of $VAR vs ${VAR}.
+      - syft "$CI_FRONTEND_REPO:$PRIMARY_TAG" -o spdx-json=artifacts/sbom-frontend.spdx.json
+      - cosign attach sbom --sbom artifacts/sbom-frontend.spdx.json --type spdxjson "$CI_FRONTEND_REPO:$PRIMARY_TAG"
     environment:
       CI_FRONTEND_REPO: *frontend_repo
       FORGEJO_PACKAGE_REGISTRY_TOKEN:
