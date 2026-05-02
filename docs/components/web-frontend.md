@@ -510,7 +510,7 @@ Multi-Stage-Build, beide Stages auf Alpine, um konsistent zum Backend zu bleiben
   * `index.html`: `Cache-Control: no-cache` — der Browser muss neu validieren, sonst werden alte Bundle-Hashes ausgeliefert.
   * Hashed Assets unter `assets/` (Vite-Default): `Cache-Control: public, max-age=31536000, immutable`.
 * Listen-Port: `8080`. Der Port ist > 1024 (kein `CAP_NET_BIND_SERVICE` nötig) und im Helm Chart referenziert.
-* `pid /var/run/nginx.pid;` — direkt unter `/var/run`, **nicht** im Unterverzeichnis `/var/run/nginx/`. Das Verzeichnis `/var/run` wird vom Helm Chart als `emptyDir` gemountet.
+* PID-File: der nginx-Compile-Default `/var/run/nginx.pid` wird übernommen. Die `pid`-Direktive ist eine Main-Context-Direktive und darf in `nginx.conf` (die als `/etc/nginx/conf.d/default.conf` aus dem `http`-Kontext eingebunden wird) **nicht** auftauchen — nginx würde sonst mit `"pid" directive is not allowed here` abbrechen. Das Verzeichnis `/var/run` wird vom Helm Chart als `emptyDir` gemountet, sodass der Default-Pfad mit `readOnlyRootFilesystem: true` kompatibel ist.
 * Cache- und Temp-Pfade liegen unter `/var/cache/nginx` (`client_body_temp_path`, `proxy_temp_path`, `fastcgi_temp_path`, `uwsgi_temp_path`, `scgi_temp_path`). Auch `/var/cache/nginx` wird vom Helm Chart als `emptyDir` gemountet.
 * Logs gehen auf `stdout`/`stderr` (`access_log /dev/stdout;`, `error_log /dev/stderr;`) — kein Schreibzugriff auf `/var/log`.
 * Es gibt **kein** Reverse-Proxy zum Backend im nginx — die Origin-gleiche `/api/*`-Route übernimmt der Ingress (siehe [helm-chart.md](helm-chart.md)).
@@ -519,7 +519,7 @@ Multi-Stage-Build, beide Stages auf Alpine, um konsistent zum Backend zu bleiben
 ### User & Dateisystem
 
 * Container läuft **vollständig** als non-root: das Frontend-Dockerfile setzt `USER nginx` (UID 101 aus dem `nginx:alpine`-Base-Image). Der nginx-Master-Prozess startet bereits als unprivilegierter User; es findet kein root → nginx-Wechsel beim Start statt.
-* Voraussetzung dafür ist die in „nginx-Konfiguration" beschriebene Anpassung: PID-File auf `/var/run/nginx.pid`, Cache-/Temp-Pfade unter `/var/cache/nginx`, Logs auf `stdout`/`stderr`, Listen-Port 8080.
+* Voraussetzung dafür ist die in „nginx-Konfiguration" beschriebene Anpassung: PID-File-Default `/var/run/nginx.pid` (siehe dort), Cache-/Temp-Pfade unter `/var/cache/nginx`, Logs auf `stdout`/`stderr`, Listen-Port 8080.
 * Das Helm Chart setzt zusätzlich `runAsNonRoot: true`, `runAsUser: 101`, `runAsGroup: 101` und `readOnlyRootFilesystem: true`. Notwendige Schreibpfade (`/var/cache/nginx`, `/var/run`) werden als `emptyDir`-Volumes bereitgestellt — siehe [helm-chart.md](helm-chart.md), Sektion „Pod-Sicherheit".
 
 ### Port
