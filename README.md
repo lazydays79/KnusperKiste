@@ -61,12 +61,22 @@ Der schnellste Weg in die Entwicklung: Öffne das Projekt in VS Code und starte 
 
 Danach sind alle Dienste bereit:
 - **MariaDB** läuft als eigener Service (`db`), erreichbar unter Hostname `db`, Port `3306`
-- Das Backend ist konfiguriert und kann mit `cd backend && pnpm dev` gestartet werden
-- Das Frontend kann mit `cd frontend && pnpm dev` gestartet werden
+- **Backend und Frontend** können mit `./dev-start.sh` gestartet werden (ein Skript für beide)
+- **Oder** separat in eigenen Terminal-Tabs (siehe unten)
 
 #### Dienste innerhalb des Containers starten
 
-Backend und Frontend werden separat in eigenen Terminal-Tabs gestartet:
+**Empfohlen:** Ein Skript für alles:
+
+```bash
+./dev-start.sh
+# → Startet Backend + Frontend nacheinander
+# → Backend: http://localhost:3000 (Health: GET /readyz)
+# → Frontend: http://localhost:5173 (Vite-Proxy leitet /api an Backend)
+# Bei Strg+C werden alle Dienste sauber beendet
+```
+
+**Alternativ** separat in eigenen Terminal-Tabs:
 
 ```bash
 # Terminal 1 — Backend
@@ -110,9 +120,9 @@ docker compose -f .devcontainer/docker-compose.yml down -v
 | Frontend (Vite) | 5173 | 5173 |
 | MariaDB | 3306 | 3306 |
 
-### Empfohlener Weg (ohne Devcontainer): `dev-start.sh`
+### Lokale Entwicklung (ohne Devcontainer): `dev-start.sh`
 
-Das Script `dev-start.sh` startet die komplette lokale Entwicklungsumgebung auf einen Schlag:
+Das Script `dev-start.sh` startet die komplette lokale Entwicklungsumgebung auf einen Schlag — egal ob lokal mit Podman oder innerhalb des Devcontainers (dann wird die bereits laufende MariaDB genutzt):
 
 ```bash
 ./dev-start.sh
@@ -120,52 +130,11 @@ Das Script `dev-start.sh` startet die komplette lokale Entwicklungsumgebung auf 
 
 Es führt nacheinander aus:
 
-1. **MariaDB** in einem Podman-Container (`knusperkiste-db`), oder nutzt einen bestehenden
+1. **MariaDB** — lokal in einem Podman-Container (`knusperkiste-db`), oder nutzt eine bereits laufende DB (z. B. im Devcontainer)
 2. **Backend** (`pnpm dev`), wartet auf `/readyz`
 3. **Frontend** (`pnpm dev`), Vite-Proxy leitet `/api` automatisch an `localhost:3000`
 
-Bei **Strg+C** werden alle Dienste sauber beendet.
-
-### Manueller Weg
-
-Wer die Schritte einzeln ausführen möchte:
-
-#### 1. Datenbank starten
-
-```bash
-podman run -d --name knusperkiste-db \
-  -e MYSQL_ROOT_PASSWORD=root \
-  -e MYSQL_DATABASE=knusperkiste \
-  -e MYSQL_USER=knusperkiste \
-  -e MYSQL_PASSWORD=knusperpass \
-  -p 3306:3306 \
-  mariadb:11
-```
-
-#### 2. Backend konfigurieren
-
-```bash
-cp backend/.env.example backend/.env
-# Bearbeite backend/.env und setze KK_DB_PASSWORD=knusperpass
-```
-
-#### 3. Backend starten
-
-```bash
-cd backend
-pnpm dev
-```
-
-Das Backend ist unter `http://localhost:3000` erreichbar. Health-Check: `GET /readyz`.
-
-#### 4. Frontend starten
-
-```bash
-cd frontend
-pnpm dev
-```
-
-Das Frontend ist unter `http://localhost:5173` erreichbar und verbindet sich über den Vite-Proxy mit dem Backend.
+Bei **Strg+C** werden alle Dienste sauber beendet (lokal gestartete Container werden gestoppt).
 
 ### Tests, Lint, Typecheck
 
