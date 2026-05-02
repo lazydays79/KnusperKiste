@@ -14,6 +14,9 @@
 when:
   - event: [push, tag, pull_request, manual]
 
+skip:
+  - '**/*.md'
+
 # A MariaDB service container is provided so that backend-test-coverage can run
 # its integration tests without requiring a Docker daemon (Testcontainers does
 # not work inside the Woodpecker CI workers — no docker socket). The

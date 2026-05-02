@@ -19,6 +19,9 @@
 when:
   - event: [push, tag, pull_request, manual]
 
+skip:
+  - '**/*.md'
+
 depends_on:
   - lint
   - openapi-check
