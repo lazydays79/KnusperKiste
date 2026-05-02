@@ -28,8 +28,10 @@ cleanup() {
   if [[ -n "${FRONTEND_PID:-}" ]]; then kill "$FRONTEND_PID" 2>/dev/null || true; fi
   # Stop and remove the db container (only if this script started it)
   if [[ "${DB_STARTED_BY_US:-}" == "true" ]]; then
-    podman stop "$DB_CONTAINER" >/dev/null 2>&1 || true
-    podman rm "$DB_CONTAINER" >/dev/null 2>&1 || true
+    if command -v podman &>/dev/null; then
+      podman stop "$DB_CONTAINER" >/dev/null 2>&1 || true
+      podman rm "$DB_CONTAINER" >/dev/null 2>&1 || true
+    fi
   fi
   info "stopped."
 }
@@ -37,31 +39,51 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 # ── MariaDB ───────────────────────────────────────────────────────────────
-if podman container exists "$DB_CONTAINER" 2>/dev/null; then
-  state=$(podman inspect --format '{{.State.Status}}' "$DB_CONTAINER" 2>/dev/null || echo "unknown")
-  if [[ "$state" == "running" ]]; then
-    info "MariaDB container '$DB_CONTAINER' is already running."
-  else
-    info "starting existing MariaDB container '$DB_CONTAINER'…"
-    podman start "$DB_CONTAINER"
-  fi
+# Determine DB host: use KK_DB_HOST if set, otherwise detect environment
+DB_HOST="${KK_DB_HOST:-127.0.0.1}"
+# In devcontainer, default to 'db' hostname if KK_DB_HOST not explicitly set
+if [[ -z "${KK_DB_HOST:-}" && -n "${REMOTE_CONTAINERS:-}" ]]; then
+  DB_HOST="db"
+fi
+
+# Check if DB is already reachable
+if mariadb -u "$DB_USER" -p"$DB_PASSWORD" -h "$DB_HOST" -P "$DB_PORT" -e 'SELECT 1' "$DB_NAME" >/dev/null 2>&1; then
+  info "MariaDB is already running and reachable at $DB_HOST."
 else
-  info "creating and starting MariaDB container…"
-  podman run -d \
-    --name "$DB_CONTAINER" \
-    -e MYSQL_ROOT_PASSWORD=root \
-    -e MYSQL_DATABASE="$DB_NAME" \
-    -e MYSQL_USER="$DB_USER" \
-    -e MYSQL_PASSWORD="$DB_PASSWORD" \
-    -p "${DB_PORT}:${DB_PORT}" \
-    mariadb:11
-  DB_STARTED_BY_US=true
+  # DB not reachable, try podman (for local development)
+  if command -v podman &>/dev/null; then
+    if podman container exists "$DB_CONTAINER" 2>/dev/null; then
+      state=$(podman inspect --format '{{.State.Status}}' "$DB_CONTAINER" 2>/dev/null || echo "unknown")
+      if [[ "$state" == "running" ]]; then
+        info "MariaDB container '$DB_CONTAINER' is already running."
+      else
+        info "starting existing MariaDB container '$DB_CONTAINER'…"
+        podman start "$DB_CONTAINER"
+      fi
+    else
+      info "creating and starting MariaDB container…"
+      podman run -d \
+        --name "$DB_CONTAINER" \
+        -e MYSQL_ROOT_PASSWORD=root \
+        -e MYSQL_DATABASE="$DB_NAME" \
+        -e MYSQL_USER="$DB_USER" \
+        -e MYSQL_PASSWORD="$DB_PASSWORD" \
+        -p "${DB_PORT}:${DB_PORT}" \
+        mariadb:11
+      DB_STARTED_BY_US=true
+    fi
+    DB_HOST="127.0.0.1"
+  else
+    error "MariaDB is not reachable at $DB_HOST and podman is not available."
+    error "Ensure the database is running or install podman."
+    exit 1
+  fi
 fi
 
 # Wait for MariaDB to become ready
-info "waiting for MariaDB…"
+info "waiting for MariaDB at $DB_HOST…"
 for i in $(seq 1 60); do
-  if podman exec "$DB_CONTAINER" mariadb -u "$DB_USER" -p"$DB_PASSWORD" -e 'SELECT 1' "$DB_NAME" >/dev/null 2>&1; then
+  if mariadb -u "$DB_USER" -p"$DB_PASSWORD" -h "$DB_HOST" -P "$DB_PORT" -e 'SELECT 1' "$DB_NAME" >/dev/null 2>&1; then
     info "MariaDB is ready."
     break
   fi
@@ -81,12 +103,13 @@ fi
 
 # ── Backend ───────────────────────────────────────────────────────────────
 info "starting backend…"
-export KK_DB_HOST=127.0.0.1
-export KK_DB_PORT="$DB_PORT"
-export KK_DB_NAME="$DB_NAME"
-export KK_DB_USER="$DB_USER"
-export KK_DB_PASSWORD="$DB_PASSWORD"
-export NODE_ENV=development
+# Use environment variables from docker-compose if available, otherwise use detected DB_HOST
+export KK_DB_HOST="${KK_DB_HOST:-$DB_HOST}"
+export KK_DB_PORT="${KK_DB_PORT:-$DB_PORT}"
+export KK_DB_NAME="${KK_DB_NAME:-$DB_NAME}"
+export KK_DB_USER="${KK_DB_USER:-$DB_USER}"
+export KK_DB_PASSWORD="${KK_DB_PASSWORD:-$DB_PASSWORD}"
+export NODE_ENV="${NODE_ENV:-development}"
 
 (
   cd "$SCRIPT_DIR/backend"

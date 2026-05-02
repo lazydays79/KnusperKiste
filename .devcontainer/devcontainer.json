@@ -45,7 +45,7 @@
   },
   "forwardPorts": [3000, 5173, 3306],
   "postCreateCommand": "export CI=true; cd backend && pnpm install --frozen-lockfile && cd ../frontend && pnpm install --frozen-lockfile",
-  "postStartCommand": "if [ ! -f backend/.env ]; then cp backend/.env.example backend/.env && sed -i 's/^KK_DB_PASSWORD=.*/KK_DB_PASSWORD=knusperpass/' backend/.env; fi",
+  "postStartCommand": "if [ ! -f backend/.env ]; then cp backend/.env.example backend/.env; fi && sed -i 's/^KK_DB_PASSWORD=.*/KK_DB_PASSWORD=knusperpass/' backend/.env && sed -i 's/^KK_DB_HOST=.*/KK_DB_HOST=db/' backend/.env",
   "remoteUser": "node",
   "shutdownAction": "stopCompose"
 }
