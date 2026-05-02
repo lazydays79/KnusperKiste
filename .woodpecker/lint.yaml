@@ -14,6 +14,23 @@
 when:
   - event: [push, tag, pull_request, manual]
 
+# A MariaDB service container is provided so that backend-test-coverage can run
+# its integration tests without requiring a Docker daemon (Testcontainers does
+# not work inside the Woodpecker CI workers — no docker socket). The
+# integration tests detect KK_DB_HOST and use the service directly; if
+# KK_DB_HOST is unset (local developer machine), they fall back to
+# Testcontainers. See docs/components/backend.md, sektion 'Integrationstests'.
+services:
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: knusperkiste
+      MARIADB_USER: kk
+      MARIADB_PASSWORD: kkpass
+      MARIADB_CHARACTER_SET_SERVER: utf8mb4
+      MARIADB_COLLATION_SERVER: utf8mb4_unicode_ci
+
 steps:
   # ---------------------------------------------------------------------
   # Backend: lint, typecheck, test (with coverage threshold enforced by vitest)
@@ -50,14 +67,43 @@ steps:
       - pnpm typecheck
     depends_on: [backend-install]
 
-  # backend unit tests run with coverage; vitest enforces >=95% line/branch
-  # via its own coverage.thresholds (see backend.md). No extra gate needed.
+  # backend unit tests + integration tests run with coverage; vitest enforces
+  # >=95% line/branch via its own coverage.thresholds (see backend.md). No
+  # extra gate needed.
+  #
+  # Integration tests detect KK_DB_HOST and connect to the mariadb service
+  # container declared at workflow level (Testcontainers cannot start a Docker
+  # daemon inside the Woodpecker worker).
   backend-test-coverage:
     image: node:22-alpine
     directory: backend
+    environment:
+      KK_DB_HOST: mariadb
+      KK_DB_PORT: "3306"
+      KK_DB_NAME: knusperkiste
+      KK_DB_USER: kk
+      KK_DB_PASSWORD: kkpass
     commands:
       - corepack enable
       - corepack prepare pnpm@10.33.2 --activate
+      # Wait until the mariadb service is reachable. Service containers in
+      # Woodpecker start in parallel with steps; the first integration test
+      # would otherwise race the DB startup. 60 attempts x 1s matches the
+      # backend's own startup-tolerance documented in backend.md.
+      - apk add --no-cache mariadb-client
+      - >
+        for i in $(seq 1 60); do
+          if mariadb -h "$KK_DB_HOST" -P "$KK_DB_PORT" -u "$KK_DB_USER" \
+              -p"$KK_DB_PASSWORD" -e 'SELECT 1' "$KK_DB_NAME" >/dev/null 2>&1; then
+            echo "mariadb ready after $i attempts"
+            break
+          fi
+          if [ "$i" = "60" ]; then
+            echo "mariadb did not become ready in 60s" >&2
+            exit 1
+          fi
+          sleep 1
+        done
       - pnpm test:coverage
     depends_on: [backend-install]
 

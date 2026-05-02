@@ -23,7 +23,7 @@ Das Backend verwaltet die Rezepte für die Heißluftfritteuse.
 * Build-Tool: **`tsc`** (`tsc -p tsconfig.build.json`, kein Bundler)
 * Testrunner: **Vitest**
 * Coverage-Tool: **`@vitest/coverage-v8`**, Schwelle ≥95 % Line und Branch wird in `vitest.config.ts` als `coverage.thresholds` hart erzwungen — `vitest run --coverage` schlägt sonst fehl
-* Integrationstests: Fastify `app.inject()` für HTTP-Layer, **Testcontainers** (`@testcontainers/mariadb`) für eine echte MariaDB im CI
+* Integrationstests: Fastify `app.inject()` für HTTP-Layer; für die DB werden zwei Modi unterstützt — siehe Sektion „Integrationstests"
 * Linter: **ESLint 9** (Flat Config) mit `@typescript-eslint`
 * Formatter: **Prettier**
 * Typecheck: **`tsc --noEmit`** (separater CI-Schritt)
@@ -101,6 +101,19 @@ Geht die Verbindung im Betrieb verloren, gilt:
 * **Liveness-Probe** bleibt grün, solange der Prozess läuft und sein HTTP-Server antwortet. Eine fehlende DB-Verbindung führt **nicht** zu einem Pod-Restart — sonst entstehen Restart-Schleifen, die die DB-Erholung nicht beschleunigen.
 * **Readiness-Probe** wird auf **NOT READY** gesetzt, sobald die DB nicht erreichbar ist. Damit nimmt Kubernetes den Pod aus den Service-Endpoints; sobald die DB wieder antwortet, wird der Pod automatisch wieder eingeschwenkt.
 * Konkrete Endpunkt-Pfade werden in der API-Sektion festgelegt.
+
+## Integrationstests
+
+Der Repository-Layer wird gegen eine **echte MariaDB** integrationsgetestet (CRUD, Pagination, Sortier-Tiebreak, Filter-Kombinationen, Umlaut-Roundtrip in `utf8mb4`). Dafür unterstützt die Test-Suite zwei Modi und wählt automatisch nach Vorhandensein der Environment-Variablen:
+
+| Modus | Auslöser | Wo benutzt |
+|---|---|---|
+| **Externe DB** | `KK_DB_HOST` ist gesetzt — die Tests verbinden sich direkt gegen die so beschriebene Instanz und nutzen `KK_DB_PORT`, `KK_DB_NAME`, `KK_DB_USER`, `KK_DB_PASSWORD`. | CI: Woodpecker stellt einen `mariadb:11`-Service-Container im `lint`-Workflow bereit (siehe [woodpecker-workflow.md](woodpecker-workflow.md), Sektion „Tooling-Versionen"). Der `backend-test-coverage`-Step wartet vor dem Test-Aufruf auf `mariadb -e 'SELECT 1'` und ruft erst dann `pnpm test:coverage`. |
+| **Testcontainers** | `KK_DB_HOST` ist *nicht* gesetzt — die Tests starten via `@testcontainers/mariadb` einen frischen `mariadb:11.4`-Container. Erfordert einen Docker-Daemon auf dem Host. | Lokaler Entwicklungsrechner. |
+
+Beide Modi teilen denselben Test-Body und führen identisch dieselben 12 Integrations-Cases aus. `pnpm test:coverage` führt sie zusammen mit den Unit-Tests aus und erzwingt die ≥ 95 %-Schwelle (`vitest.config.ts → coverage.thresholds`).
+
+`loadEnv()` liest standardmäßig `process.env`. Wird `loadEnv(record)` mit einem expliziten Record aufgerufen — etwa in Unit-Tests, die ein Subset oder eine ungültige Konfiguration prüfen — wird **nur** dieser Record validiert; `process.env` wird in diesem Fall **nicht** zusätzlich gemerged. Damit bleiben die Tests deterministisch, auch wenn das umgebende Test-Step-ENV `KK_*`-Variablen für die externe DB setzt.
 
 ## API
 
