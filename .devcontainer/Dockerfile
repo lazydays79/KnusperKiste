@@ -6,7 +6,8 @@ RUN apk add --no-cache \
     curl \
     mariadb-client \
     bash \
-    openssl
+    openssl \
+    git
 
 RUN npm install -g pnpm
 
