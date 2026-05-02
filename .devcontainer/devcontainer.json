@@ -1,0 +1,51 @@
+{
+  "name": "KnusperKiste",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "bradlc.vscode-tailwindcss",
+        "ms-vscode.vscode-typescript-next",
+        "mtxr.sqltools",
+        "mtxr.sqltools-driver-mysql",
+        "redhat.vscode-yaml",
+        "ms-kubernetes-tools.vscode-kubernetes-tools",
+        "Gruntfuggly.todo-tree"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "editor.codeActionsOnSave": {
+          "source.fixAll.eslint": "explicit"
+        },
+        "files.associations": {
+          "*.yaml": "yaml",
+          "*.yml": "yaml"
+        },
+        "yaml.schemas": {
+          "https://json.schemastore.org/kustomization.json": "kustomization.yaml"
+        },
+        "sqltools.connections": [
+          {
+            "name": "KnusperKiste DB",
+            "driver": "MySQL",
+            "server": "db",
+            "port": 3306,
+            "database": "knusperkiste",
+            "username": "knusperkiste",
+            "password": "knusperpass"
+          }
+        ]
+      }
+    }
+  },
+  "forwardPorts": [3000, 5173, 3306],
+  "postCreateCommand": "cd backend && pnpm install --frozen-lockfile && cd ../frontend && pnpm install --frozen-lockfile",
+  "postStartCommand": "if [ ! -f backend/.env ]; then cp backend/.env.example backend/.env && sed -i 's/^KK_DB_PASSWORD=.*/KK_DB_PASSWORD=knusperpass/' backend/.env; fi",
+  "remoteUser": "node",
+  "shutdownAction": "stopCompose"
+}

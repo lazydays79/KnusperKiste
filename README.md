@@ -44,7 +44,71 @@ KnusperKiste besteht aus vier Komponenten. Jede Komponente hat ein eigenes, **no
 
 ## Quickstart
 
-### Empfohlener Weg: `dev-start.sh`
+### Devcontainer (empfohlen)
+
+Der schnellste Weg in die Entwicklung: Öffne das Projekt in VS Code und starte den Devcontainer. Alles kommt fertig konfiguriert — Node.js 22, pnpm, MariaDB, Helm, kubectl und die passenden VS-Code-Extensions.
+
+**Voraussetzungen:**
+- [VS Code](https://code.visualstudio.com/) mit der [Dev Containers Extension](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.remote-containers)
+- Docker oder Podman (mit Docker-API-Kompatibilität, z. B. `podman system service`)
+
+**Starten:**
+1. Öffne das Projekt in VS Code
+2. Drücke `Ctrl+Shift+P` → **„Dev Containers: Reopen in Container"**
+3. Warte, bis der Container gebaut und die Dependencies installiert sind (~1–2 Minuten beim ersten Mal)
+
+Danach sind alle Dienste bereit:
+- **MariaDB** läuft als eigener Service (`db`), erreichbar unter Hostname `db`, Port `3306`
+- Das Backend ist konfiguriert und kann mit `cd backend && pnpm dev` gestartet werden
+- Das Frontend kann mit `cd frontend && pnpm dev` gestartet werden
+
+#### Dienste innerhalb des Containers starten
+
+Backend und Frontend werden separat in eigenen Terminal-Tabs gestartet:
+
+```bash
+# Terminal 1 — Backend
+cd backend
+pnpm dev
+# → http://localhost:3000 (Health: GET /readyz)
+
+# Terminal 2 — Frontend
+cd frontend
+pnpm dev
+# → http://localhost:5173 (Vite-Proxy leitet /api an localhost:3000)
+```
+
+Der Vite-Dev-Server proxyt `/api` automatisch an das Backend auf Port 3000 — keine weitere Konfiguration nötig.
+
+#### Datenbank-Verbindung
+
+| Einstellung | Wert |
+|---|---|
+| Hostname | `db` (Docker Compose Service-Name) |
+| Port | `3306` |
+| Datenbank | `knusperkiste` |
+| Benutzer | `knusperkiste` |
+| Passwort | `knusperpass` |
+
+Die Environment-Variablen `KK_DB_*` und `NODE_ENV` sind im Container bereits gesetzt. Die `backend/.env`-Datei wird automatisch aus `.env.example` erzeugt, wenn sie noch nicht existiert.
+
+#### Persistenz
+
+Das MariaDB-Daten-Volume ist als Docker-Volume (`mariadb-data`) angelegt und überlebt Container-Neustarts. Zum Zurücksetzen:
+
+```bash
+docker compose -f .devcontainer/docker-compose.yml down -v
+```
+
+#### Ports
+
+| Dienst | Container-Port | Host-Port |
+|---|---|---|
+| Backend (Fastify) | 3000 | 3000 |
+| Frontend (Vite) | 5173 | 5173 |
+| MariaDB | 3306 | 3306 |
+
+### Empfohlener Weg (ohne Devcontainer): `dev-start.sh`
 
 Das Script `dev-start.sh` startet die komplette lokale Entwicklungsumgebung auf einen Schlag:
 

@@ -1,0 +1,44 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - ..:/workspaces:cached
+    command: sleep infinity
+    environment:
+      KK_DB_HOST: db
+      KK_DB_PORT: "3306"
+      KK_DB_NAME: knusperkiste
+      KK_DB_USER: knusperkiste
+      KK_DB_PASSWORD: knusperpass
+      NODE_ENV: development
+    ports:
+      - "3000:3000"
+      - "5173:5173"
+      - "24678:24678"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: knusperkiste
+      MYSQL_USER: knusperkiste
+      MYSQL_PASSWORD: knusperpass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  mariadb-data:
