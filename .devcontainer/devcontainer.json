@@ -2,7 +2,7 @@
   "name": "KnusperKiste",
   "dockerComposeFile": "docker-compose.yml",
   "service": "app",
-  "workspaceFolder": "/workspace/app",
+  "workspaceFolder": "/workspaces/KnusperKiste",
   "customizations": {
     "vscode": {
       "extensions": [
