@@ -1,10 +1,12 @@
 node_modules
 dist
 coverage
+.pnpm-store
 .git
 .gitignore
 .env
 .env.*
+.env.example
 *.log
 .idea
 .vscode
@@ -14,3 +16,8 @@ test
 .dockerignore
 Dockerfile
 README.md
+tsconfig.tsbuildinfo
+vitest.config.ts
+eslint.config.js
+.prettierrc.json
+.prettierignore
